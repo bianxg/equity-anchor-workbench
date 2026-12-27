@@ -13,6 +13,23 @@
 
 ---
 
+## 界面预览
+
+### 七锚估值足球场图与适用性盲区诊断（浅色主题 · 简体中文）
+![七锚估值足球场图与适用性盲区诊断](docs/screenshots/hero-zh-light.jpg)
+
+### 五维白盒质地评分与财务排雷（F-Score / M-Score / Z''-Score）
+![五维白盒质地评分与财务排雷](docs/screenshots/quality-zh-light.jpg)
+
+<details>
+<summary>查看深色主题与英文界面预览（支持按昼夜自动切换主题 + 顶栏一键 EN / 中文 切换）</summary>
+
+![English Dark Theme Overview](docs/screenshots/hero-en-dark.jpg)
+
+</details>
+
+---
+
 ## 开源架构说明（Open-Core + 零 Key 离线 Demo）
 
 本项目采用透明的 **Open-Core** 架构：

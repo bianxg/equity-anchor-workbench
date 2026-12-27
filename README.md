@@ -13,6 +13,23 @@ A local-first US fundamental equity research workbench built on **Python 3.12 + 
 
 ---
 
+## Screenshots
+
+### 7-Anchor Valuation Football Field & Applicability Advisor (Dark Theme · English)
+![7-Anchor Valuation Football Field Chart and Applicability Advisor](docs/screenshots/hero-en-dark.jpg)
+
+### White-Box 5-Dimension Quality Score & Forensic Screening
+![White-Box 5-Dimension Quality Score and Forensic Accounting Panel](docs/screenshots/quality-en-dark.jpg)
+
+<details>
+<summary>Preview Light Theme &amp; Chinese UI (Auto Day/Night Theme + One-Click EN / 中文 Toggle)</summary>
+
+![Chinese Light Theme Overview](docs/screenshots/hero-zh-light.jpg)
+
+</details>
+
+---
+
 ## Try It Immediately (Zero API Keys Required)
 
 This repository follows a transparent **Open-Core** setup:
