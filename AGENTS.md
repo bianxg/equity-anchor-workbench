@@ -12,8 +12,8 @@ Personal fundamental equity research workbench built on **Python 3.12+ + FastAPI
 # Run full automated test suite (mocked, zero external cost)
 .venv/bin/pytest -v tests/
 
-# Validate frontend JS syntax after editing frontend/app.js
-node --check frontend/app.js
+# Validate frontend JS syntax after editing frontend/i18n.js or frontend/app.js
+node --check frontend/i18n.js && node --check frontend/app.js
 
 # Start local web server (accessible over LAN)
 .venv/bin/uvicorn backend.main:app --host 0.0.0.0 --port 8765
@@ -40,6 +40,7 @@ equity-anchor-workbench/
 │   │   └── ecosystem_client.py         # Finnhub News + SA RSS + zh title translate + FinMind TW
 │   ├── services/
 │   │   ├── workbench_service.py        # L1/L2 tiered cache orchestration
+│   │   ├── demo_fixtures.py            # Offline sanitized demo snapshot loader (AAPL/NVDA/TSM)
 │   │   ├── valuation_synthesizer.py    # 7-Anchor unification, zero-Apify spot re-anchoring, SOTP
 │   │   ├── applicability_advisor.py    # Valuation anchor applicability & blind-spot diagnostics
 │   │   ├── financials_service.py       # Multi-quarter / annual XBRL series & YoY/margin calc
@@ -51,15 +52,18 @@ equity-anchor-workbench/
 │   │   └── phase2.py                   # Phase 2 routes (/earnings/*, /ecosystem/*)
 │   └── data/
 │       ├── default_peers.json          # Preset peers & valuation archetype tags
-│       └── default_ecosystem.json      # Preset suppliers/customers/competitors & TW supply codes
+│       ├── default_ecosystem.json      # Preset suppliers/customers/competitors & TW supply codes
+│       └── demo_fixtures/              # Bundled sanitized offline demo JSONs (zero API keys)
 ├── frontend/
 │   ├── index.html                      # Single-page UI (Tab order: Quality -> Valuation -> Financials -> Earnings -> Ecosystem -> Prompt)
+│   ├── i18n.js                         # Zero-dependency EN/ZH auto-detect & toggle layer
 │   ├── app.js                          # Vanilla JS + ECharts + theme manager + Chinese forensic localization
 │   ├── styles.css                      # Dark & Light CSS themes (auto 07:00-19:00 light / night dark + manual toggle)
 │   └── vendor/echarts.min.js           # Local ECharts bundle (zero CDN dependency)
+├── docs/                               # USER_GUIDE.md, user_guide.html (/guide), COMPARISON*.md, screenshots/
 ├── scripts/sync_ecosystem.py           # Cron-ready CLI sync script
 ├── data/workbench.db                   # Runtime SQLite DB (git-ignored)
-└── tests/                              # pytest suite (cache, synthesizer, advisor, API, earnings, ecosystem)
+└── tests/                              # pytest suite (cache, synthesizer, advisor, API, earnings, ecosystem, demo/i18n)
 ```
 
 ## Key Invariants & Engineering Rules
@@ -81,15 +85,25 @@ equity-anchor-workbench/
    - Keep Tab 1 as **质地评估与财务排雷** (quality before valuation), and localize all forensic red flags into Chinese (retaining original English in hover tooltips / audit drawer).
    - Keep `#appMatrix` (applicability diagnosis) fully visible without internal scrollbars.
    - Escape all untrusted external text (`esc(...)`) before inserting into `innerHTML`.
-5. **Security & Secrets**:
+5. **Full-Stack Bilingual (`EN / 中文`) i18n**:
+   - Frontend defaults by browser language (`navigator.language`, persisted in `localStorage("eaw_lang")`) with a topbar toggle.
+   - New static UI elements in `frontend/index.html` must include `data-en` / `data-en-ph` / `data-en-title`; dynamic JS in `frontend/app.js` uses `L(zh, en)` and `mapLbl(...)`.
+   - Backend user-facing strings (`valuation_synthesizer.py`, `applicability_advisor.py`, `prompt_builder.py`, `earnings_card_service.py`, `workbench_service.py`) must accept `lang: str = "zh"` (default `"zh"` for backward compatibility) and return idiomatic English when `lang == "en"`.
+6. **Offline Demo Mode**:
+   - Bundled snapshots in `backend/data/demo_fixtures/` must be sanitized (strip `apify_run_id`, `dataset_id`, `run_id`, `username`, `auth_source`, `user_agent`).
+   - Serving a demo ticker must make **zero external network calls**, explicitly mark `is_demo=True` and `DEMO_SNAPSHOT`, and never insert into `watchlist`.
+7. **Security, Secrets & Public Open-Source Hygiene**:
    - Never log, echo, or commit `.env`, `APIFY_TOKEN`, `OPENAI_API_KEY`, `FINNHUB_API_KEY`, `FMP_API_KEY`, `~/.apify/auth.json`, or `data/*.db*`.
+   - This repository is a **single public MIT GitHub repo** alongside local `.env` and `data/workbench.db`: never introduce OS-specific distro references, local user home paths, LAN IPs, private API relays, or non-standard model names into tracked files or `.env.example`.
+   - Keep bilingual documentation synchronized (`README.md` English default, `README_ZH.md` Chinese; `docs/COMPARISON.md` / `docs/COMPARISON_ZH.md`).
    - Local LLM generation (`/api/stock/{ticker}/earnings/generate-llm`) is strictly opt-in via explicit button click; manual Prompt copy + paste-back must always remain fully functional without an LLM key.
 
 ## Verification Checklist Before Completing Changes
 
 1. Run `.venv/bin/pytest -v tests/` — all tests must pass with zero network calls required.
-2. If any frontend JS was modified, run `node --check frontend/app.js`.
+2. If any frontend JS was modified, run `node --check frontend/i18n.js && node --check frontend/app.js`.
 3. Add or update unit tests in `tests/` whenever changing cache rules, valuation math, applicability logic, parsers, or API routes.
+4. Before staging/committing to this public repo, verify no secrets, personal paths, LAN IPs, or OS-specific environment assumptions were introduced into tracked files.
 
 ## Ask First Before
 
