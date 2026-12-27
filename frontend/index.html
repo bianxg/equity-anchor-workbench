@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Equity Anchor Workbench — AI 投研副驾驶</title>
+  <script>
+    (function () {
+      var pref = localStorage.getItem("eaw_theme_pref") || "auto";
+      var hr = new Date().getHours();
+      var resolved = pref === "auto" ? (hr >= 7 && hr < 19 ? "light" : "dark") : pref;
+      document.documentElement.setAttribute("data-theme", resolved);
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/vendor/echarts.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <!-- Top Command Bar -->
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <h1>
+          <span>Equity Anchor Workbench</span>
+          <span class="badge b-info" data-en="AI Research Copilot">AI 投研副驾驶</span>
+        </h1>
+        <div class="sub" data-en="Forensic Quality First · 7-Anchor Football Field · Tiered Cache · Anti-Hallucination Prompt Workshop">先看质地排雷 · 再看七锚估值足球场图 · 低成本分层缓存 · 防幻觉 Prompt 工坊</div>
+      </div>
+
+      <div class="search-box">
+        <input id="tickerInput" class="ticker-input" type="text" placeholder="输入 Ticker" data-en-ph="Ticker" value="AAPL" />
+        <button id="btnAnalyze" class="btn btn-primary" type="button" data-en="Analyze">查询分析</button>
+        <button id="btnRefreshSpot" class="btn" type="button" data-en="⚡ Spot Only" title="仅刷新现价并在本地重算偏离度与收益率（0 Apify 调用）" data-en-title="Refresh spot price and re-anchor spreads & yields locally (0 Apify calls)">⚡ 仅刷现价</button>
+        <button id="btnRefreshMarket" class="btn" type="button" data-en="📊 Peers/Fwd" title="刷新同行倍数与前瞻一致预期（0 Apify 调用）" data-en-title="Refresh peer multiples and forward consensus (0 Apify calls)">📊 刷同行/预期</button>
+        <button id="btnRefreshAll" class="btn btn-warn" type="button" data-en="🔄 Re-run Apify" title="绕过 L1 缓存强制重跑 Apify 财报双引擎" data-en-title="Bypass L1 cache and re-run Apify SEC forensic & valuation engines">🔄 重跑 Apify</button>
+        <button id="btnFullAudit" class="btn" type="button" data-en="🔍 Audit">🔍 审计溯源</button>
+        <a id="btnGuideLink" class="btn" href="/guide" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" data-en="📖 Guide (ZH)" title="打开交互式使用与判断指南" data-en-title="Open interactive User & Interpretation Guide (Chinese HTML)">📖 指南</a>
+        <button id="btnLangToggle" class="btn" type="button">🌐 EN</button>
+        <button id="btnThemeToggle" class="btn" type="button" title="切换主题：自动(7:00-19:00浅色/夜间深色) → 浅色 → 深色" data-en-title="Cycle theme: Auto (07:00-19:00 Light / Night Dark) → Light → Dark">🌓 主题: 自动</button>
+      </div>
+    </div>
+
+    <!-- Valuation Parameter Controls -->
+    <div class="controls-bar">
+      <span class="ctrl-group">
+        <label for="optSbc" data-en="SBC Basis">SBC 口径</label>
+        <select id="optSbc">
+          <option value="deduct_from_fcf" selected data-en="Deduct SBC (True Owner Earnings)">扣减 SBC（真实所有者盈余）</option>
+          <option value="ignore" data-en="Ignore SBC (Standard FCF)">忽略 SBC（标准 FCF）</option>
+        </select>
+      </span>
+      <span class="ctrl-group">
+        <label for="optCapex" data-en="CapEx Basis">CapEx 口径</label>
+        <select id="optCapex">
+          <option value="total_capex" selected data-en="Total CapEx (Conservative)">总 CapEx（保守）</option>
+          <option value="maintenance_proxy" data-en="Maint CapEx min(CapEx,D&amp;A)">维持 CapEx min(CapEx,D&amp;A)</option>
+        </select>
+      </span>
+      <span class="ctrl-group">
+        <label for="optTerminal" data-en="Terminal">终值法</label>
+        <select id="optTerminal">
+          <option value="gordon_growth" selected data-en="Gordon Growth">永续增长 Gordon</option>
+          <option value="exit_multiple" data-en="Exit EV/FCF Multiple">退出倍数 Exit EV/FCF</option>
+        </select>
+      </span>
+      <span class="ctrl-group">
+        <label for="optWacc" data-en="Global WACC(%)">全局 WACC(%)</label>
+        <input id="optWacc" type="number" step="0.5" min="4" max="25" placeholder="自动" data-en-ph="Auto" style="width:82px" />
+      </span>
+      <span class="ctrl-group">
+        <label for="optTargetYield" data-en="Anchor 7 Yield(%)">锚7目标回报(%)</label>
+        <input id="optTargetYield" type="number" step="0.5" min="1.5" max="20" placeholder="Rf+2%" style="width:86px" />
+      </span>
+      <span id="healthBadges" style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;"></span>
+    </div>
+
+    <!-- Watchlist & Quick Picks -->
+    <div class="watchlist-bar" id="watchlistBar">
+      <span class="muted" style="font-size:13.5px; margin-right:4px;" data-en="Watchlist / Quick:">观察池 / 快捷：</span>
+    </div>
+  </header>
+
+  <div id="loadingBar" class="loading-bar">
+    <div class="spinner"></div>
+    <span id="loadingText" data-en="Loading data...">正在加载数据...</span>
+  </div>
+
+  <div id="alertBox"></div>
+
+  <!-- Main Content -->
+  <main id="mainContent" style="display:none;">
+    <!-- Company Identity & Cache Status Strip -->
+    <div class="status-strip" id="identityStrip"></div>
+
+    <!-- Top 6 KPIs -->
+    <section class="kpis" id="kpiGrid"></section>
+
+    <!-- Hero: Football Field Chart + Applicability Advisor -->
+    <section class="hero-grid">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 data-en="7-Anchor Valuation Football Field Chart">一站式七锚估值足球场图 (Football Field Chart)</h2>
+            <div class="muted" id="ffSubline" style="font-size:13px; margin-top:3px;"></div>
+          </div>
+          <span id="ffRegimeBadge" class="badge b-info"></span>
+        </div>
+        <div id="footballChart" class="chart-box"></div>
+        <div id="ffDivergenceNote" class="banner banner-ok" style="margin-top:12px; margin-bottom:0; display:none;"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 data-en="Anchor Applicability &amp; Blind-Spot Advisor">估值锚适用场景与盲区诊断</h2>
+          <span id="appVerdictBadge" class="badge"></span>
+        </div>
+        <div id="appSummary" style="font-size:14px; margin-bottom:10px;"></div>
+        <div id="appTags" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;"></div>
+        <div id="appWarnings"></div>
+        <div id="appMatrix" class="app-matrix-grid"></div>
+      </div>
+    </section>
+
+    <!-- Detailed Research Tabs (Quality FIRST, then Valuation, Financials, Earnings Cards, Ecosystem, Prompt) -->
+    <nav class="tabs" id="mainTabs">
+      <button class="tab-btn active" data-tab="tabQuality" data-en="1. Quality &amp; Forensics">1. 质地评估与财务排雷</button>
+      <button class="tab-btn" data-tab="tabValuation" data-en="2. 7-Anchor, Sensitivity &amp; SOTP">2. 七锚拆解、敏感性与 SOTP</button>
+      <button class="tab-btn" data-tab="tabFinancials" data-en="3. Quarterly / Annual Financials">3. 季度 / 年度财报明细</button>
+      <button class="tab-btn" data-tab="tabEarnings" data-en="4. Earnings Comparison Cards">4. 财报对比卡片</button>
+      <button class="tab-btn" data-tab="tabEcosystem" data-en="5. Ecosystem Radar">5. 上下游与竞品生态</button>
+      <button class="tab-btn" data-tab="tabPrompt" data-en="6. Prompt Workshop &amp; Notes">6. Prompt 工坊 &amp; AI 存档</button>
+    </nav>
+
+    <!-- Tab 1 (Default): Forensic Quality -->
+    <section id="tabQuality" class="tab-pane active">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="5-Dimension White-Box Quality Score">五维白盒基本面质量评分</h2>
+            <span id="qualityGradeBadge" class="badge b-ok"></span>
+          </div>
+          <div id="qualityDimsBox"></div>
+          <div id="peerBenchBox" style="margin-top:16px;"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="Forensic Accounting &amp; Red-Flag Veto">财务排雷与红旗否决 (Forensics)</h2>
+            <span id="restatementBadge" class="badge"></span>
+          </div>
+          <div id="forensicCoreBox"></div>
+          <h3 style="margin-top:16px; color:var(--amber);" data-en="Triggered Red Flags / Alerts">已触发红旗 / 警示项</h3>
+          <div id="redFlagsBox"></div>
+          <h3 style="margin-top:16px; color:var(--cyan);" data-en="Piotroski F-Score (9 Signals)">Piotroski F-Score 9 项明细</h3>
+          <div id="piotroskiBox" style="display:flex; flex-wrap:wrap; gap:7px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Valuation Details, Sensitivity, Peers, Capital Efficiency, SOTP -->
+    <section id="tabValuation" class="tab-pane">
+      <div class="panel" style="margin-bottom:18px;">
+        <div class="panel-head">
+          <h2 data-en="Unified 7-Anchor Valuation Table (Zero-Black-Box · Click [Audit] for Formula &amp; Inputs)">七锚统一估值明细表（零黑盒 · 点击 [溯源] 核验原始公式与数据）</h2>
+        </div>
+        <div class="table-wrap">
+          <table id="anchorsTable">
+            <thead>
+              <tr>
+                <th data-en="Anchor">锚点</th>
+                <th data-en="Valuation Ruler">估值尺子</th>
+                <th class="num" data-en="Low ($)">低位 ($)</th>
+                <th class="num" data-en="Mid ($)">中枢 ($)</th>
+                <th class="num" data-en="High ($)">高位 ($)</th>
+                <th class="num" data-en="vs Spot">较现价</th>
+                <th data-en="Headline Metric">核心读数</th>
+                <th data-en="Applicability">适用性</th>
+                <th data-en="Source &amp; Date">来源与日期</th>
+                <th data-en="Audit">溯源</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- SBC Impact & Sensitivity Matrix -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="Dual 5×5 Sensitivity Heatmaps &amp; SBC Haircut">双 5×5 敏感性热力图 &amp; SBC 估值折价</h2>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-sm active" id="btnSensPrimary" type="button" data-en="WACC × Terminal g">WACC × 永续 g</button>
+              <button class="btn btn-sm" id="btnSensExit" type="button">WACC × Exit EV/FCF</button>
+            </div>
+          </div>
+          <div id="sbcBox" style="margin-bottom:12px;"></div>
+          <div class="table-wrap" id="sensWrap"></div>
+        </div>
+
+        <!-- Anchor 7 Capital Efficiency & Anchor 6 Consensus -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="Anchor 7 Capital Efficiency &amp; Anchor 6 Consensus">锚 7 资本效率与真实股东回报 · 锚 6 前瞻一致预期</h2>
+          </div>
+          <div id="capEffBox"></div>
+          <h3 style="margin-top:16px; color:var(--cyan);" data-en="Anchor 6 Forward Consensus Details">锚 6 前瞻一致预期明细</h3>
+          <div id="consensusBox"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- Anchor 5 Peer Comps Editor -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="Anchor 5 Horizontal Peer Comps">锚 5 横向同行可比明细 (Peer Comps)</h2>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input id="peersEditInput" type="text" placeholder="MSFT,GOOGL,AMZN" style="width:220px; padding:5px 9px; font-size:13.5px;" />
+              <button id="btnSavePeers" class="btn btn-sm btn-primary" type="button" data-en="Save Peers &amp; Recalc">保存同行并重算</button>
+            </div>
+          </div>
+          <div id="peersStatsNote" class="muted" style="font-size:13px; margin-bottom:10px;"></div>
+          <div class="table-wrap">
+            <table id="peersTable">
+              <thead>
+                <tr>
+                  <th data-en="Peer">同行</th>
+                  <th class="num">Fwd P/E</th>
+                  <th class="num">TTM P/E</th>
+                  <th class="num">EV/EBITDA</th>
+                  <th class="num">EV/Sales</th>
+                  <th class="num">P/B</th>
+                  <th class="num" data-en="Op Margin">营业利润率</th>
+                  <th class="num" data-en="Rev Growth">营收增速</th>
+                  <th data-en="Source">来源</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Optional SOTP Editor -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="Sum-of-the-Parts Editor (SOTP · Overlaid on Football Field)">多业务分部估值编辑器 (SOTP · 叠加至足球场图)</h2>
+            <div style="display:flex; gap:6px;">
+              <button id="btnAddSotpRow" class="btn btn-sm" type="button" data-en="+ Add Segment">+ 新增分部</button>
+              <button id="btnSaveSotp" class="btn btn-sm btn-primary" type="button" data-en="Save &amp; Overlay">保存并叠加</button>
+            </div>
+          </div>
+          <div class="muted" style="font-size:13px; margin-bottom:10px;" data-en="For multi-segment giants (AMZN / GOOGL / MSFT / BABA), enter segment metrics ($M) and Low/Mid/High multiples; net debt is deducted automatically.">
+            针对多业务巨头（如 AMZN / GOOGL / MSFT / BABA），按分部录入指标（百万美元）及低/中/高倍数，自动扣除净债务并除以稀释股数。
+          </div>
+          <div class="table-wrap" style="margin-bottom:10px;">
+            <table id="sotpTable">
+              <thead>
+                <tr>
+                  <th data-en="Segment">分部名称</th>
+                  <th data-en="Metric">指标</th>
+                  <th class="num" data-en="Value ($M)">数值($M)</th>
+                  <th class="num" data-en="Low ×">低倍</th>
+                  <th class="num" data-en="Mid ×">中倍</th>
+                  <th class="num" data-en="High ×">高倍</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <input id="sotpNotes" type="text" placeholder="SOTP 备注（如分部口径与假设来源）" data-en-ph="SOTP notes (segment definitions &amp; multiple assumptions)" style="width:100%;" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Multi-Quarter / Annual Financials -->
+    <section id="tabFinancials" class="tab-pane">
+      <div class="panel" style="margin-bottom:18px;">
+        <div class="panel-head">
+          <h2 data-en="SEC XBRL Financial Statements (Zero-Lookahead · Derived Q4 &amp; Filing Dates)">精确 SEC XBRL 财报明细（零前视 · 含派生 Q4 标识与披露日）</h2>
+          <div style="display:flex; gap:6px;">
+            <button id="btnFinQ" class="btn btn-sm btn-primary" type="button" data-en="Quarterly">单季明细 (Quarterly)</button>
+            <button id="btnFinA" class="btn btn-sm" type="button" data-en="Annual">年度明细 (Annual)</button>
+          </div>
+        </div>
+        <div class="grid-2" style="margin-bottom:16px;">
+          <div id="finRevChart" class="chart-mini"></div>
+          <div id="finMarginChart" class="chart-mini"></div>
+        </div>
+        <div class="table-wrap">
+          <table id="finTable">
+            <thead>
+              <tr>
+                <th data-en="Period">报告期</th>
+                <th data-en="Period End">期末日</th>
+                <th class="num" data-en="Revenue ($M)">营收 ($M)</th>
+                <th class="num">YoY</th>
+                <th class="num" data-en="Gross Mgn">毛利率</th>
+                <th class="num" data-en="Op Inc ($M)">营业利润 ($M)</th>
+                <th class="num" data-en="Op Mgn">营业利润率</th>
+                <th class="num" data-en="Net Inc ($M)">净利润 ($M)</th>
+                <th class="num">EPS</th>
+                <th class="num">CFO ($M)</th>
+                <th class="num">FCF ($M)</th>
+                <th class="num">SBC ($M)</th>
+                <th class="num" data-en="True FCF ($M)">真实 FCF ($M)</th>
+                <th data-en="Filed">披露日</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Post-Earnings Comparison Cards -->
+    <section id="tabEarnings" class="tab-pane">
+      <div class="panel" style="margin-bottom:18px;">
+        <div class="panel-head">
+          <h2 data-en="Verified Earnings Sources (SEC 8-K / 6-K Press Release + Actual vs Consensus)">财报精确数据源（SEC 8-K / 6-K 一手新闻稿 + 实际 vs 预期 Beat/Miss）</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btnFetchDraft" class="btn btn-sm" type="button" data-en="📥 Fetch Official 8-K">📥 拉取最新官方 8-K</button>
+            <button id="btnBuildEarningsPrompt" class="btn btn-sm btn-primary" type="button" data-en="📋 Build Earnings Prompt">📋 生成防幻觉财报 Prompt</button>
+            <button id="btnGenerateEarningsLLM" class="btn btn-sm btn-warn" type="button" data-en="✨ Generate via Local LLM" title="调用本机 OPENAI_API_KEY 一键生成并存档结构化财报对比卡片" data-en-title="Generate and archive structured earnings card via configured local OPENAI_API_KEY">✨ 本机 LLM 一键生成</button>
+          </div>
+        </div>
+        <div id="earningsDraftMeta" style="margin-bottom:10px;"></div>
+        <div class="table-wrap" id="earningsSurpriseWrap" style="margin-bottom:12px;"></div>
+
+        <details style="margin-top:8px;" open>
+          <summary style="cursor:pointer; font-weight:700; color:var(--cyan); margin-bottom:10px;" data-en="Toggle: Transcript Input · Anti-Hallucination Prompt · Paste External AI Output">
+            展开/收起：电话会原文粘贴 · 防幻觉 Prompt · 外部 AI 结果回填
+          </summary>
+          <div style="margin-bottom:10px;">
+            <label class="muted" style="display:block; font-size:13px; margin-bottom:4px;" data-en="Optional: Paste Earnings Call Transcript or CFO Commentary (for verbatim margin / CapEx / demand quotes)">可选：粘贴业绩电话会逐字稿 (Transcript) 或管理层补充原文（供精确摘录利润率 / CapEx / 需求原话）</label>
+            <textarea id="earningsTranscriptInput" class="prompt-preview" style="min-height:90px;" placeholder="可选粘贴 Earnings Call Transcript / CFO Commentary 原文..." data-en-ph="Optional: paste Earnings Call Transcript or CFO Commentary..."></textarea>
+          </div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong data-en="Anti-Hallucination Prompt (embeds last 4Q XBRL + 8-K + prior card baseline)">防幻觉财报对比 Prompt（已自动内嵌近4季XBRL + 8-K新闻稿 + 上季对比基线）</strong>
+                <button id="btnCopyEarningsPrompt" class="btn btn-sm" type="button" data-en="📋 Copy Prompt">📋 复制 Prompt</button>
+              </div>
+              <textarea id="earningsPromptOutput" class="prompt-preview" style="min-height:220px;" placeholder="点击「生成防幻觉财报 Prompt」后复制到外部 AI，或直接点「本机 LLM 一键生成」..." data-en-ph="Click 'Build Earnings Prompt' to copy into any external AI, or click 'Generate via Local LLM'..."></textarea>
+            </div>
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong data-en="Paste External AI Output (fenced JSON or Markdown)">回填外部 AI 输出（支持 JSON 代码块或纯 Markdown）</strong>
+                <button id="btnSaveEarningsCard" class="btn btn-sm btn-primary" type="button" data-en="💾 Parse &amp; Save Card">💾 解析并保存卡片</button>
+              </div>
+              <input id="earningsQuarterOverride" type="text" placeholder="可选覆盖季度标签（如 Q4 FY2026，留空则自动读 JSON）" data-en-ph="Optional quarter override (e.g. Q4 FY2026; leave blank to read from JSON)" style="width:100%; margin-bottom:6px;" />
+              <textarea id="earningsCardPasteInput" class="prompt-preview" style="min-height:178px;" placeholder="将外部 AI 返回的 JSON 或 Markdown 粘贴到此处保存..." data-en-ph="Paste external AI JSON or Markdown output here to archive..."></textarea>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 data-en="Archived Earnings Comparison Cards (Cross-Quarter Side-by-Side Diff)">已存档财报对比卡片（支持跨两季并排对照增量变化与退步）</h2>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <span class="muted" style="font-size:13px;" data-en="Compare:">并排对比：</span>
+            <select id="selCompareA" style="padding:4px 8px; font-size:13px;"></select>
+            <span class="muted">vs</span>
+            <select id="selCompareB" style="padding:4px 8px; font-size:13px;"></select>
+            <button id="btnToggleCompare" class="btn btn-sm" type="button" data-en="⇄ Toggle Compare">⇄ 切换并排对比</button>
+          </div>
+        </div>
+        <div id="earningsCardsContainer"></div>
+      </div>
+    </section>
+
+    <!-- Tab 5: Ecosystem Radar (Suppliers / Customers / Competitors News & Earnings) -->
+    <section id="tabEcosystem" class="tab-pane">
+      <div class="panel" style="margin-bottom:18px;">
+        <div class="panel-head">
+          <div>
+            <h2 data-en="Supply-Chain &amp; Competitor Ecosystem Radar (News · SA · Peer Earnings)">上下游与竞争对手生态雷达（新闻 · SA · 关联公司财报摘要）</h2>
+            <div id="ecoStatsLine" class="muted" style="font-size:13px; margin-top:3px;"></div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btnSyncEco" class="btn btn-sm btn-primary" type="button" data-en="🔄 Sync Current Ticker">🔄 手动同步当前标的</button>
+            <button id="btnSyncAllEco" class="btn btn-sm" type="button" data-en="🌐 Sync All Watchlist" title="同步 SQLite 观察池中所有标的的上下游与竞品生态" data-en-title="Sync ecosystem radar for every ticker in your SQLite watchlist">🌐 同步全部观察池</button>
+          </div>
+        </div>
+
+        <details style="margin-bottom:14px;">
+          <summary style="cursor:pointer; font-weight:700; color:var(--cyan); margin-bottom:8px;" data-en="⚙️ Edit Ecosystem Graph (Suppliers / Customers / Competitors / TW Monthly Rev Codes)">
+            ⚙️ 编辑产业链生态图谱（上游 / 下游 / 竞争对手 / 台链月营收代码）
+          </summary>
+          <div class="eco-map-grid">
+            <div>
+              <label for="ecoSuppliers" data-en="Upstream Suppliers">上游核心供应商 (Suppliers)</label>
+              <input id="ecoSuppliers" type="text" placeholder="TSM,MU,COHR,ASML" />
+            </div>
+            <div>
+              <label for="ecoCustomers" data-en="Downstream Customers">下游核心大客户 (Customers)</label>
+              <input id="ecoCustomers" type="text" placeholder="MSFT,AMZN,GOOGL,META" />
+            </div>
+            <div>
+              <label for="ecoCompetitors" data-en="Direct Competitors">直接竞争对手 (Competitors)</label>
+              <input id="ecoCompetitors" type="text" placeholder="AMD,AVGO,INTC" />
+            </div>
+            <div>
+              <label for="ecoTaiwanCodes" data-en="Optional TW Monthly Rev Codes (FinMind)">可选台链月营收代码 (FinMind)</label>
+              <input id="ecoTaiwanCodes" type="text" placeholder="2330,2317,2382,3231" />
+            </div>
+          </div>
+          <button id="btnSaveEcoMap" class="btn btn-sm btn-primary" type="button" data-en="💾 Save Graph &amp; Sync">💾 保存图谱并立即同步</button>
+        </details>
+
+        <div class="filter-bar">
+          <span class="muted" style="font-size:13px;" data-en="Filter:">筛选：</span>
+          <select id="ecoFilterRel" style="padding:5px 9px; font-size:13.5px;">
+            <option value="all" data-en="All (Target Pinned)">全部（本标的置顶）</option>
+            <option value="self" data-en="📌 Target Only">📌 仅看本标的</option>
+            <option value="supplier" data-en="Suppliers">上游供应商</option>
+            <option value="customer" data-en="Customers">下游大客户</option>
+            <option value="competitor" data-en="Competitors">竞争对手</option>
+          </select>
+          <select id="ecoFilterType" style="padding:5px 9px; font-size:13.5px;">
+            <option value="all" data-en="Earnings + News/SA">财报 + 新闻/SA</option>
+            <option value="earnings_filing" data-en="Earnings Only">仅看财报摘要</option>
+            <option value="news" data-en="News / SA Only">仅看新闻 / SA</option>
+          </select>
+          <select id="ecoFilterSource" style="padding:5px 9px; font-size:13.5px;">
+            <option value="all" data-en="SA Priority (All Sources)">SA 优先（全部来源）</option>
+            <option value="sa" data-en="Seeking Alpha Only">仅看 Seeking Alpha</option>
+          </select>
+          <select id="ecoLimitSelect" style="padding:5px 9px; font-size:13.5px;">
+            <option value="25" selected data-en="Top 25">精简 25 条</option>
+            <option value="50" data-en="Top 50">展示 50 条</option>
+            <option value="150" data-en="All">全部</option>
+          </select>
+          <label class="chip" style="cursor:pointer;">
+            <input type="checkbox" id="ecoFilterStarred" /> <span data-en="⭐ Starred Only">⭐ 仅看重点</span>
+          </label>
+          <span id="ecoRetentionPill" class="badge b-info" style="margin-left:auto;"></span>
+        </div>
+
+        <div id="ecoItemsList"></div>
+      </div>
+
+      <div id="ecoTaiwanPanel" class="panel" style="display:none;">
+        <div class="panel-head">
+          <h2 data-en="Taiwan Semiconductor / AI Supply Chain Monthly Revenue (FinMind)">台湾半导体 / AI 供应链月度营收侧证（FinMind）</h2>
+        </div>
+        <div class="table-wrap">
+          <table id="ecoTaiwanTable">
+            <thead>
+              <tr>
+                <th data-en="Code">代码</th>
+                <th data-en="Company">公司</th>
+                <th data-en="Role">环节</th>
+                <th data-en="Month">最新月份</th>
+                <th class="num" data-en="Rev (NTD B)">月营收 (十亿NTD)</th>
+                <th class="num" data-en="MoM">环比 MoM</th>
+                <th class="num" data-en="YoY">同比 YoY</th>
+                <th class="num" data-en="3M Avg YoY">近3月均 YoY</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 6: Prompt Builder & Manual AI Notes -->
+    <section id="tabPrompt" class="tab-pane">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="Anti-Hallucination Prompt Workshop (Copy to Any External AI)">防幻觉 Prompt 拼装工坊（手工复制给外部 AI）</h2>
+            <div style="display:flex; gap:6px;">
+              <button id="btnBuildPrompt" class="btn btn-sm btn-primary" type="button" data-en="Build Prompt">生成 Prompt</button>
+              <button id="btnCopyPrompt" class="btn btn-sm" type="button" data-en="📋 Copy">📋 一键复制</button>
+              <button id="btnDownloadPrompt" class="btn btn-sm" type="button" data-en="⬇ Download .md">⬇ 下载 .md</button>
+            </div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; font-size:13.5px; align-items:center;">
+            <select id="promptTemplate">
+              <option value="decision" data-en="Deep Investment Decision &amp; Valuation">深度投资决策与估值锚定</option>
+              <option value="bear_skeptic" data-en="Short / Forensic Red-Team Challenge">做空/排雷质疑者视角 (Red Team)</option>
+              <option value="quarterly_review" data-en="Multi-Quarter Trend &amp; Inflection Review">多季度财报趋势复盘</option>
+            </select>
+            <label><input type="checkbox" id="chkQuality" checked /> <span data-en="Quality">质地排雷</span></label>
+            <label><input type="checkbox" id="chkAnchors" checked /> <span data-en="7 Anchors">七锚估值</span></label>
+            <label><input type="checkbox" id="chkApp" checked /> <span data-en="Applicability">适用诊断</span></label>
+            <label><input type="checkbox" id="chkFin" checked /> <span data-en="Financials">财报明细</span></label>
+            <label><input type="checkbox" id="chkEarnCard" checked /> <span data-en="Earnings Card">财报对比卡</span></label>
+            <label><input type="checkbox" id="chkEco" checked /> <span data-en="Ecosystem">上下游/竞品动态</span></label>
+            <span id="promptStats" class="muted" style="margin-left:auto;"></span>
+          </div>
+          <input id="promptCustomFocus" type="text" placeholder="可选：补充本次最想问 AI 的问题（如：AI CapEx 拐点、毛利率承压原因）" data-en-ph="Optional: add specific questions for AI (e.g., AI CapEx inflection, margin compression drivers)" style="width:100%; margin-bottom:10px;" />
+          <textarea id="promptOutput" class="prompt-preview" placeholder="点击「生成 Prompt」自动拼装所有精确数据源..." data-en-ph="Click 'Build Prompt' to assemble verified structured data..."></textarea>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="External AI Analysis Archive">外部 AI 分析结果回填存档</h2>
+            <button id="btnSaveNote" class="btn btn-sm btn-primary" type="button" data-en="💾 Save to Archive">💾 保存到标的档案</button>
+          </div>
+          <input id="noteTitle" type="text" placeholder="分析标题（如：2026-Q4 深度建仓评估）" data-en-ph="Note title (e.g., Q4 2026 Deep Entry Assessment)" style="width:100%; margin-bottom:9px;" />
+          <textarea id="noteResponse" class="prompt-preview" style="min-height:185px; margin-bottom:14px;" placeholder="将外部 AI（ChatGPT / Claude / Gemini）的分析回复粘贴到此处保存归档..." data-en-ph="Paste external AI analysis (ChatGPT / Gemini / etc.) here to archive..."></textarea>
+          <h3 style="color:var(--cyan); margin-bottom:9px;" data-en="Archived AI Notes">历史 AI 分析存档</h3>
+          <div id="notesList" style="max-height:360px; overflow-y:auto;"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section id="emptyState" class="panel empty-state">
+    <h2 data-en="Enter Any US Stock Ticker to Start Deep Research">输入任意美股 Ticker 开始深度投研</h2>
+    <p data-en="Fetches deterministic SEC forensic quality &amp; 4-anchor valuations via tiered caching, complemented by horizontal peer comps, forward consensus, and capital efficiency to build an auditable 7-anchor Football Field.">系统将通过分层缓存自动拉取 Apify SEC 质地/四锚报告，并互补补齐同行可比、前瞻一致预期与资本效率，生成七锚足球场图与可审计报告。</p>
+    <div id="emptyDemoBox" style="display:none; margin-top:16px;"></div>
+  </section>
+</div>
+
+<!-- Zero-Black-Box Audit Drawer -->
+<div id="drawerBackdrop" class="drawer-backdrop"></div>
+<aside id="auditDrawer" class="drawer">
+  <div class="drawer-head">
+    <h2 id="drawerTitle" style="font-size:16px; color:var(--cyan);" data-en="Zero-Black-Box Audit Trail">零黑盒审计溯源</h2>
+    <button id="btnCloseDrawer" class="btn btn-sm" type="button" data-en="Close ✕">关闭 ✕</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<script src="/static/i18n.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

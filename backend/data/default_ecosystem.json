@@ -1,0 +1,111 @@
+{
+  "tickers": {
+    "NVDA": {
+      "suppliers": ["TSM", "MU", "COHR", "ASML"],
+      "customers": ["MSFT", "AMZN", "GOOGL", "META"],
+      "competitors": ["AMD", "AVGO", "INTC"],
+      "taiwan_supply_codes": ["2330", "2317", "2382", "3231", "2308", "2345"]
+    },
+    "AMD": {
+      "suppliers": ["TSM", "MU", "ASML"],
+      "customers": ["MSFT", "META", "AMZN", "ORCL"],
+      "competitors": ["NVDA", "INTC", "AVGO"],
+      "taiwan_supply_codes": ["2330", "2382", "3231", "3711"]
+    },
+    "AVGO": {
+      "suppliers": ["TSM", "ASML", "COHR"],
+      "customers": ["GOOGL", "META", "AAPL", "MSFT"],
+      "competitors": ["NVDA", "MRVL", "QCOM"],
+      "taiwan_supply_codes": ["2330", "2345", "3711"]
+    },
+    "TSM": {
+      "suppliers": ["ASML", "AMAT", "LRCX", "KLAC"],
+      "customers": ["AAPL", "NVDA", "AMD", "AVGO", "QCOM"],
+      "competitors": ["INTC", "GFS", "UMC"],
+      "taiwan_supply_codes": ["2330", "3711", "2303", "2317", "2382"]
+    },
+    "ASML": {
+      "suppliers": ["COHR", "KLAC"],
+      "customers": ["TSM", "INTC", "MU"],
+      "competitors": ["AMAT", "LRCX", "KLAC"],
+      "taiwan_supply_codes": ["2330", "2303"]
+    },
+    "AAPL": {
+      "suppliers": ["TSM", "QCOM", "AVGO", "TXN", "SONY"],
+      "customers": [],
+      "competitors": ["MSFT", "GOOGL", "DELL"],
+      "taiwan_supply_codes": ["2330", "2317"]
+    },
+    "MSFT": {
+      "suppliers": ["NVDA", "AMD", "AVGO", "TSM"],
+      "customers": [],
+      "competitors": ["AMZN", "GOOGL", "ORCL", "CRM"],
+      "taiwan_supply_codes": ["2330", "2382", "3231"]
+    },
+    "AMZN": {
+      "suppliers": ["NVDA", "MRVL", "UPS"],
+      "customers": [],
+      "competitors": ["MSFT", "GOOGL", "WMT", "SHOP"],
+      "taiwan_supply_codes": ["2382", "2317", "2345"]
+    },
+    "GOOGL": {
+      "suppliers": ["NVDA", "AVGO", "TSM"],
+      "customers": [],
+      "competitors": ["META", "MSFT", "AMZN", "TTD"],
+      "taiwan_supply_codes": ["2330", "2345"]
+    },
+    "META": {
+      "suppliers": ["NVDA", "AVGO", "AMD", "TSM"],
+      "customers": [],
+      "competitors": ["GOOGL", "SNAP", "NFLX", "TTD"],
+      "taiwan_supply_codes": ["2382", "2345"]
+    },
+    "COHR": {
+      "suppliers": ["GLW"],
+      "customers": ["NVDA", "GOOGL", "MSFT", "AMZN"],
+      "competitors": ["LITE", "CIEN", "AVGO"],
+      "taiwan_supply_codes": ["2345", "2308"]
+    },
+    "PANW": {
+      "suppliers": ["GOOGL", "AMZN"],
+      "customers": [],
+      "competitors": ["CRWD", "FTNT", "ZS", "NET"],
+      "taiwan_supply_codes": []
+    },
+    "FTNT": {
+      "suppliers": ["TSM"],
+      "customers": [],
+      "competitors": ["PANW", "CRWD", "CSCO", "CHKP"],
+      "taiwan_supply_codes": []
+    },
+    "PLTR": {
+      "suppliers": ["MSFT", "AMZN", "GOOGL"],
+      "customers": [],
+      "competitors": ["SNOW", "DDOG", "NOW", "CRM"],
+      "taiwan_supply_codes": []
+    },
+    "JPM": {
+      "suppliers": [],
+      "customers": [],
+      "competitors": ["BAC", "WFC", "C", "GS", "MS"],
+      "taiwan_supply_codes": []
+    },
+    "O": {
+      "suppliers": [],
+      "customers": ["WMT", "DG"],
+      "competitors": ["ADC", "NNN", "STAG", "PLD"],
+      "taiwan_supply_codes": []
+    }
+  },
+  "taiwan_names": {
+    "2330": {"name": "台积电", "role": "晶圆代工"},
+    "2317": {"name": "鸿海", "role": "AI ODM/组装"},
+    "2382": {"name": "广达", "role": "AI ODM"},
+    "3231": {"name": "纬创", "role": "AI ODM"},
+    "2356": {"name": "英业达", "role": "AI ODM"},
+    "3711": {"name": "日月光", "role": "封测"},
+    "2303": {"name": "联电", "role": "成熟制程"},
+    "2308": {"name": "台达电", "role": "电源/散热"},
+    "2345": {"name": "智邦", "role": "交换/网络"}
+  }
+}

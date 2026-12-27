@@ -1,0 +1,2084 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Equity Anchor Workbench（AI 投研副驾驶）— 用户使用与判断指南</title>
+<script>
+  (function () {
+    var pref = localStorage.getItem("eaw_guide_theme") || "auto";
+    var hr = new Date().getHours();
+    var resolved = pref === "auto" ? (hr >= 7 && hr < 19 ? "light" : "dark") : pref;
+    document.documentElement.setAttribute("data-theme", resolved);
+  })();
+</script>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --text-2: #334155;
+    --muted: #64748b;
+    --accent: #0284c7;
+    --accent-soft: #e0f2fe;
+    --green: #15803d;
+    --green-soft: #dcfce7;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --red: #b91c1c;
+    --red-soft: #fee2e2;
+    --purple: #6d28d9;
+    --purple-soft: #ede9fe;
+    --teal: #0f766e;
+    --teal-soft: #ccfbf1;
+    --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    --sidebar-w: 272px;
+  }
+  [data-theme="dark"] {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #1e293b;
+    --border: #263449;
+    --text: #e2e8f0;
+    --text-2: #cbd5e1;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --green: #4ade80;
+    --green-soft: rgba(34, 197, 94, 0.14);
+    --amber: #fbbf24;
+    --amber-soft: rgba(245, 158, 11, 0.15);
+    --red: #f87171;
+    --red-soft: rgba(248, 113, 113, 0.15);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, 0.15);
+    --teal: #2dd4bf;
+    --teal-soft: rgba(45, 212, 191, 0.14);
+    --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.72;
+    font-size: 16px;
+  }
+  code, pre {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  }
+  code {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-size: 0.87em;
+    word-break: break-word;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: var(--sidebar-w);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 18px 16px 28px;
+    overflow-y: auto;
+    z-index: 40;
+    transition: transform .22s ease;
+  }
+  .sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .brand {
+    font-weight: 800;
+    font-size: 0.96rem;
+    color: var(--accent);
+    line-height: 1.3;
+  }
+  .brand small {
+    display: block;
+    font-weight: 500;
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .sidebar-close {
+    display: none;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  .theme-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    margin-bottom: 14px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .btn-sm {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 4px 10px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    font-weight: 600;
+    transition: border-color .15s, background .15s;
+  }
+  .btn-sm:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-sm.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  [data-theme="dark"] .btn-sm.active { color: #0b1120; }
+  .toc-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin: 6px 8px 6px;
+  }
+  .toc a {
+    display: block;
+    padding: 6px 10px;
+    border-radius: 8px;
+    text-decoration: none;
+    color: var(--text-2);
+    font-size: 0.86rem;
+    line-height: 1.38;
+    margin-bottom: 2px;
+    transition: background .15s, color .15s;
+  }
+  .toc a:hover { background: var(--surface-2); color: var(--text); }
+  .toc a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .toc-meta {
+    margin-top: 18px;
+    padding: 10px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 0.76rem;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  /* Mobile top bar & backdrop */
+  .mobile-bar {
+    display: none;
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 38;
+  }
+  .backdrop.show { display: block; }
+
+  /* Main layout */
+  .main {
+    margin-left: var(--sidebar-w);
+    max-width: 1040px;
+    padding: 32px 36px 80px;
+  }
+  .hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 28px 30px;
+    box-shadow: var(--shadow);
+    margin-bottom: 30px;
+  }
+  .hero-kicker {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .hero h1 {
+    margin: 0 0 10px;
+    font-size: 1.95rem;
+    line-height: 1.28;
+    letter-spacing: -0.02em;
+  }
+  .hero p {
+    margin: 0 0 12px;
+    color: var(--text-2);
+    font-size: 0.98rem;
+  }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border);
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 0.79rem;
+    font-weight: 600;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .pill.ok { background: var(--green-soft); color: var(--green); border-color: transparent; }
+  .pill.warn { background: var(--amber-soft); color: var(--amber); border-color: transparent; }
+  .pill.bad { background: var(--red-soft); color: var(--red); border-color: transparent; }
+  .pill.info { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .pill.purple { background: var(--purple-soft); color: var(--purple); border-color: transparent; }
+
+  section {
+    margin-bottom: 42px;
+    scroll-margin-top: 24px;
+  }
+  h2 {
+    font-size: 1.42rem;
+    margin: 0 0 14px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    line-height: 1.3;
+  }
+  .ch-num {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 9px;
+    border-radius: 7px;
+  }
+  h3 {
+    font-size: 1.08rem;
+    margin: 20px 0 9px;
+    color: var(--text);
+  }
+  p { margin: 0 0 12px; color: var(--text-2); }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; color: var(--text-2); }
+  li { margin-bottom: 5px; }
+
+  /* Cards & grids */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+  .mini-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .mini-card h4 { margin: 0 0 6px; font-size: 0.96rem; color: var(--text); }
+  .mini-card p { margin: 0; font-size: 0.89rem; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+
+  /* Callouts */
+  .callout {
+    border-radius: 12px;
+    padding: 13px 16px;
+    margin: 14px 0;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    font-size: 0.92rem;
+    color: var(--text);
+  }
+  .callout.good { border-left-color: var(--green); background: var(--green-soft); }
+  .callout.warn { border-left-color: var(--amber); background: var(--amber-soft); }
+  .callout.note { border-left-color: var(--purple); background: var(--purple-soft); }
+  .callout.quick { border-left-color: var(--teal); background: var(--teal-soft); }
+
+  /* Step flow cards */
+  .step-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .step-num {
+    display: inline-block;
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 1px 8px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+  }
+  .step-card h4 { margin: 0 0 6px; font-size: 0.96rem; }
+  .step-card p { margin: 0; font-size: 0.87rem; }
+
+  /* Tab guide blocks */
+  .tab-guide {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+  .tab-guide-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .tab-guide-head h3 { margin: 0; font-size: 1.06rem; }
+  .trio-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .trio-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 0.87rem;
+    color: var(--text-2);
+  }
+  .trio-box strong.trio-label {
+    display: block;
+    font-size: 0.76rem;
+    color: var(--accent);
+    margin-bottom: 4px;
+    letter-spacing: 0.03em;
+  }
+  .trio-box.act strong.trio-label { color: var(--green); }
+  .trio-box.look strong.trio-label { color: var(--purple); }
+
+  /* Contrast stat cards */
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 14px 16px;
+  }
+  .stat-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+  .stat-val { font-size: 1.45rem; font-weight: 800; margin: 4px 0; line-height: 1.2; }
+  .stat-sub { font-size: 0.82rem; color: var(--text-2); }
+
+  /* Topbar mockup */
+  .mock-shell {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+    margin: 14px 0 18px;
+  }
+  .mock-zone {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px dashed var(--border);
+    background: var(--surface-2);
+    margin-bottom: 10px;
+  }
+  .mock-zone:last-child { margin-bottom: 0; }
+  .mock-zone-label {
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: var(--muted);
+    margin-bottom: 7px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .mock-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .mock-btn {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .mock-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  [data-theme="dark"] .mock-btn.primary { color: #0b1120; }
+  .mock-btn.warn { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+  .mock-ctrl {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 0.79rem;
+    color: var(--text-2);
+  }
+  .mock-ctrl b { color: var(--text); }
+  .mock-input {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--accent);
+    background: var(--surface);
+    font-size: 0.8rem;
+    color: var(--text);
+    font-weight: 700;
+    min-width: 82px;
+  }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; margin: 10px 0 14px; border: 1px solid var(--border); border-radius: 11px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; background: var(--surface); }
+  th, td {
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--surface-2);
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.clickable { cursor: pointer; transition: background .12s; }
+  tr.clickable:hover td { background: var(--accent-soft); }
+  tr.clickable.selected td { background: var(--accent-soft); font-weight: 600; }
+
+  /* SVG containers */
+  .svg-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    padding: 10px;
+    margin: 10px 0 12px;
+  }
+  .svg-wrap svg { display: block; width: 100%; height: auto; min-width: 680px; }
+
+  /* Interactive Case Tabs */
+  .tab-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .case-btn {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .case-btn:hover { border-color: var(--accent); }
+  .case-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  [data-theme="dark"] .case-btn.active { color: #0b1120; }
+  .case-btn small { display: block; font-weight: 500; font-size: 0.74rem; opacity: 0.88; }
+
+  /* Reading Playbook box inside each case */
+  .playbook {
+    background: var(--accent-soft);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 11px;
+    padding: 13px 16px;
+    margin-top: 14px;
+    font-size: 0.9rem;
+  }
+  .playbook h4 { margin: 0 0 6px; font-size: 0.94rem; color: var(--accent); }
+  .playbook ol { margin: 0; padding-left: 20px; }
+  .playbook li { margin-bottom: 4px; color: var(--text); }
+
+  /* Score bars */
+  .dim-row { margin-bottom: 10px; }
+  .dim-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    margin-bottom: 3px;
+    gap: 8px;
+  }
+  .bar-track {
+    height: 11px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+  .bar-fill.high { background: var(--green); }
+  .bar-fill.mid { background: var(--accent); }
+  .bar-fill.low { background: var(--amber); }
+
+  /* Cache decision buttons */
+  .scenario-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .sc-btn {
+    text-align: left;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 11px 13px;
+    cursor: pointer;
+    color: var(--text);
+    font-size: 0.88rem;
+    font-weight: 600;
+    transition: all .15s;
+  }
+  .sc-btn:hover { border-color: var(--accent); }
+  .sc-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .sc-result {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--green);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .sc-result.recompute { border-left-color: var(--amber); }
+
+  /* FAQ */
+  .faq-toolbar { display: flex; gap: 8px; margin-bottom: 10px; }
+  details.faq {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    margin-bottom: 9px;
+    overflow: hidden;
+  }
+  details.faq summary {
+    padding: 12px 15px;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.93rem;
+    color: var(--text);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  details.faq summary::-webkit-details-marker { display: none; }
+  details.faq summary::after { content: "＋"; color: var(--accent); font-weight: 800; flex-shrink: 0; }
+  details.faq[open] summary::after { content: "−"; }
+  details.faq[open] summary { border-bottom: 1px solid var(--border); background: var(--surface-2); }
+  .faq-body { padding: 13px 15px; font-size: 0.9rem; color: var(--text-2); }
+
+  /* Glossary */
+  .search-box {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.92rem;
+    margin-bottom: 14px;
+  }
+  .search-box:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .glossary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .g-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 12px 14px;
+  }
+  .g-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .g-term { font-weight: 800; font-size: 0.92rem; color: var(--text); }
+  .g-cat { font-size: 0.72rem; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+  .g-desc { font-size: 0.85rem; color: var(--text-2); }
+
+  /* Quiz */
+  .quiz-score {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    font-weight: 700;
+    font-size: 0.92rem;
+  }
+  .q-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 15px 17px;
+    margin-bottom: 12px;
+  }
+  .q-title { font-weight: 700; margin-bottom: 10px; font-size: 0.94rem; }
+  .q-opts { display: grid; gap: 7px; }
+  .q-opt {
+    text-align: left;
+    padding: 9px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    transition: border-color .15s;
+  }
+  .q-opt:hover:not(:disabled) { border-color: var(--accent); }
+  .q-opt:disabled { cursor: default; opacity: 0.95; }
+  .q-opt.correct { background: var(--green-soft); border-color: var(--green); color: var(--green); font-weight: 700; }
+  .q-opt.wrong { background: var(--red-soft); border-color: var(--red); color: var(--red); font-weight: 700; }
+  .q-exp {
+    display: none;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    border-left: 3px solid var(--accent);
+    font-size: 0.86rem;
+    color: var(--text-2);
+  }
+  .q-exp.show { display: block; }
+
+  /* Footer */
+  footer {
+    margin-top: 40px;
+    padding: 18px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 14px;
+    font-size: 0.83rem;
+    color: var(--muted);
+    line-height: 1.65;
+  }
+
+  /* Responsive */
+  @media (max-width: 920px) {
+    .grid-3, .trio-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 860px) {
+    .mobile-bar { display: flex; }
+    .sidebar { transform: translateX(-102%); }
+    .sidebar.open { transform: translateX(0); box-shadow: 0 10px 40px rgba(0,0,0,0.35); }
+    .sidebar-close { display: inline-block; }
+    .main { margin-left: 0; padding: 18px 14px 64px; }
+    .grid-2, .glossary-grid, .scenario-grid { grid-template-columns: 1fr; }
+    .hero { padding: 20px 18px; }
+    .hero h1 { font-size: 1.5rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="mobile-bar">
+  <button class="btn-sm" id="menuToggle" type="button">☰ 目录</button>
+  <strong style="font-size:0.9rem;color:var(--accent);">AI 投研副驾驶 · 用户指南</strong>
+  <button class="btn-sm" id="themeToggleMobile" type="button">主题</button>
+</div>
+<div class="backdrop" id="sidebarBackdrop"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-head">
+    <div class="brand">
+      Equity Anchor Workbench
+      <small>AI 投研副驾驶 · 用户使用指南</small>
+    </div>
+    <button class="sidebar-close" id="sidebarClose" type="button">✕</button>
+  </div>
+  <div class="theme-row">
+    <span id="themeLabel">主题：自动</span>
+    <button class="btn-sm" id="themeToggle" type="button">切换</button>
+  </div>
+  <div class="toc-label">教程目录</div>
+  <nav class="toc" id="tocNav">
+    <a href="#ch1">1. 为什么单一指标会骗人？</a>
+    <a href="#ch2">2. 上手前必懂：4 个核心积木</a>
+    <a href="#ch3">3. 界面导航：三排控件与 5 个参数全解</a>
+    <a href="#ch4">4. 怎么看懂「七锚足球场图」与四家实战</a>
+    <a href="#ch5">5. 六个标签页：怎么用来判断股票？</a>
+    <a href="#ch6">6. 不同类型股票的判断打法</a>
+    <a href="#ch7">7. 什么时候点哪个刷新按钮？</a>
+    <a href="#ch8">8. 常见使用问题（FAQ 10 问）</a>
+    <a href="#ch9">9. 可搜索术语与按钮速查字典</a>
+    <a href="#ch10">10. 上手自测小练习（6 题）</a>
+  </nav>
+  <div class="toc-meta">
+    <strong>离线单文件指南</strong><br />
+    只讲网页怎么用、怎么辅助判断标的。<br />
+    案例快照：<code>2026-12-26</code><br />
+    财报来源：美国证券交易委员会（SEC）官方申报文件。<br />
+    行情来源：<code>yfinance</code>
+  </div>
+</aside>
+
+<main class="main">
+  <header class="hero">
+    <span class="hero-kicker">面向个人投资决策 · 网页使用与判断指南</span>
+    <h1>Equity Anchor Workbench（AI 投研副驾驶）用户教程</h1>
+    <p>打开网页输入一只美股代码，就能把<strong>质地排雷</strong>、<strong>七把估值尺子的足球场图</strong>、<strong>历季财报</strong>、<strong>财报后预期差对比卡片</strong>与<strong>上下游产业链动态</strong>浓缩在同一页面。这本指南不讲代码也不讲部署，只手把手教你：<strong>每个按钮和参数怎么用，以及怎么结合这些确定性信息，更冷静、少踩坑地判断一只股票。</strong></p>
+    <div class="hero-meta">
+      <span class="pill info">📌 案例快照：2026-12-26</span>
+      <span class="pill">财报底稿：SEC 官方申报文件</span>
+      <span class="pill">行情与预期：yfinance</span>
+      <span class="pill">支持浅色 / 深色双主题</span>
+    </div>
+  </header>
+
+  <!-- Chapter 1 -->
+  <section id="ch1">
+    <h2><span class="ch-num">第 1 章</span> 开篇：为什么单一指标会骗人？</h2>
+    <p>先看 2026 年 12 月 26 日真实快照里的两组强烈反差：</p>
+
+    <div class="grid-2">
+      <div class="stat-card">
+        <div class="stat-label">苹果（AAPL）· 成熟稳健单主业</div>
+        <div class="stat-val" style="color:var(--green);">质地 85.62 分（A 级）</div>
+        <div class="stat-sub">
+          现价 <strong>$345.67</strong> · 9 项健康信号灯（Piotroski F-Score）拿了满分 <strong>9/9</strong>。<br />
+          但 7 把估值尺子却给出了从 <strong>$84.29</strong>（零增长底线）到 <strong>$360.00</strong>（分析师目标价）的巨大跨度——<strong>全锚中枢 $186.19（较现价 −46.1%）</strong>。
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">英伟达（NVDA）· 强周期 / 资本开支浪潮</div>
+        <div class="stat-val" style="color:var(--amber);">95.07 → 75.07 分（B 级）</div>
+        <div class="stat-sub">
+          现价 <strong>$141.83</strong> · 五维原始质地高达 <strong>95.07 分</strong>，却触发 3 项财务排雷提示被明文扣掉 <strong>−20 分</strong>。<br />
+          更夸张的是：<strong>5 年历史分位中位价 $427.59</strong>（较现价 +201.5%），而<strong>扣除股权激励后的现金流折现（DCF）中枢仅 $83.42</strong>（较现价 −41.2%）！
+        </div>
+      </div>
+    </div>
+
+    <div class="callout warn">
+      <strong>第一条铁律：好公司 ≠ 好买点；只盯一个估值倍数，很容易踩中陷阱。</strong><br />
+      只看分析师目标价，你会觉得苹果还有空间；只看现金流折现，你会觉得苹果贵一倍；只看历史市盈率分位，你会觉得英伟达在“历史最低点”，却忽略了高景气阶段盈利基数暴增带来的错觉。
+    </div>
+
+    <h3>读完这本指南，你能独立完成哪 4 个判断？</h3>
+    <ul>
+      <li><strong>先筛出“真好还是虚胖”</strong>：用白盒质地评分与红旗扣分看清公司赚钱质量，决定它值不值得继续花时间研究。</li>
+      <li><strong>一眼看懂“现价贵不贵、哪把尺子在打架”</strong>：学会三步读懂七锚足球场图，并用「适用场景诊断」过滤掉对当前公司容易失真的尺子。</li>
+      <li><strong>用不同参数做压力测试</strong>：知道什么时候保持默认、什么时候切换「维持 CapEx」、什么时候填「全局 WACC」或「锚7目标回报」。</li>
+      <li><strong>把零散信息串成跟踪闭环</strong>：财报季对比预期差、平时盯上下游与竞品动态，并把精确数据打包成防幻觉提示词交给 AI 做深度复盘。</li>
+    </ul>
+
+    <div class="card" style="margin-top:16px;">
+      <h3 style="margin-top:0;">设计背景与底层逻辑：为什么这样划分「人与 AI」的分工？</h3>
+      <p>AI 很强大，市场上把 AI 用于股票研究与交易的方法和工具也很多。这个工作台是一次务实的探讨——不神话 AI，也不排斥 AI，而是<strong>先看清 AI 的特长与短板，从确定性出发，扬长避短</strong>：</p>
+      <div class="grid-3" style="margin-bottom:10px;">
+        <div class="mini-card">
+          <h4>确定性引擎 · 算准数</h4>
+          <p>AI 凭记忆引用的财务数字容易过期或编造，多步计算也容易出错。所以质地分、排雷红旗、七锚价格区间都先由官方财报和白盒公式算出，做到逐项可溯源。</p>
+        </div>
+        <div class="mini-card">
+          <h4>AI 副驾驶 · 做综合与挑刺</h4>
+          <p>AI 最擅长跨文档阅读（财报稿、电话会、上下游动态）、提炼预期差、做逻辑推演与反方质疑。把精确数据喂给它，恰好发挥它的最大特长。</p>
+        </div>
+        <div class="mini-card">
+          <h4>投资者本人 · 做核心决策</h4>
+          <p>现阶段，是否买入、买多少、如何判断商业模式变化与止损纪律，依然把核心决策权留给人。你是机长，AI 是帮你核查与思考的副驾驶。</p>
+        </div>
+      </div>
+      <p style="margin:0;font-size:0.89rem;color:var(--muted);"><strong>未来演进方向：</strong>随着 AI 能力不断提升，以及我们对 AI 能力边界与风控认识的加深，目标是在“可审计、可验证、风险可控”的前提下，逐步让 AI 在股票研究与交易中承担更多责任。</p>
+    </div>
+  </section>
+
+  <!-- Chapter 2 -->
+  <section id="ch2">
+    <h2><span class="ch-num">第 2 章</span> 上手前必懂：4 个核心积木</h2>
+    <p>正式点开界面前，只要先记牢下面 <strong>4 个生活化直觉</strong>，后面所有图表和参数都会变得非常好懂。</p>
+
+    <div class="grid-2">
+      <div class="mini-card">
+        <h4>积木 1：先体检排雷，再谈价钱贵贱</h4>
+        <p>工作台把<strong>「质地评估与财务排雷」</strong>放在默认首屏。就像买二手房先查有没有漏水和抵押，再谈房价划不划算。总分永远明文展示算式：<code>五维加权原始分 − 排雷扣减项 = 最终质量分</code>。</p>
+      </div>
+      <div class="mini-card">
+        <h4>积木 2：4 把历史尺 + 3 把市场尺</h4>
+        <p>美国证券交易委员会（SEC，美股官方监管机构）的财报最扎实但更新慢；市场报价和同行倍数反应快但容易情绪化。工作台把<strong>4 把确定性财报尺</strong>与<strong>3 把市场前瞻/横向尺</strong>放到同一根每股价格轴上互相校验。</p>
+      </div>
+      <div class="mini-card">
+        <h4>积木 3：按更新快慢分开刷新</h4>
+        <p>财报每 3 个月才出一次，股价却每分钟都在跳。所以界面上把<strong>「刷现价」</strong>、<strong>「刷同行/预期」</strong>和<strong>「重跑财报双引擎」</strong>拆成独立按钮——平时追踪涨跌根本不需要重跑财报底稿。</p>
+      </div>
+      <div class="mini-card">
+        <h4>积木 4：数字自己算准，逻辑交给 AI</h4>
+        <p>直接问通用 AI “苹果合理股价多少”，它容易凭记忆编错数字。工作台先用白盒公式把每个数字算透并附带来源与公式（点<strong>「溯源」</strong>随时核查），再一键打包成禁止编造数字的提示词（Prompt）喂给 AI 做分析。</p>
+      </div>
+    </div>
+
+    <h3>图 1：七锚统一估值体系（4 把确定性历史尺 + 3 把市场补充尺）</h3>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 920 260" role="img" aria-label="七锚估值体系架构图">
+        <rect x="8" y="10" width="435" height="240" rx="14" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+        <text x="26" y="36" font-size="14" font-weight="800" fill="var(--accent)">确定性历史财报四锚（源自 SEC 官方财报）</text>
+
+        <rect x="24" y="52" width="403" height="40" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+        <text x="36" y="70" font-size="13" font-weight="700" fill="var(--text)">锚 1 · 市场隐含预期（反向现金流折现 Reverse DCF）</text>
+        <text x="36" y="85" font-size="11.5" fill="var(--muted)">不猜目标价，用今天股价反推“市场正在赌多高的未来增速”</text>
+
+        <rect x="24" y="100" width="403" height="40" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+        <text x="36" y="118" font-size="13" font-weight="700" fill="var(--text)">锚 2 · 内在价值模型（扣减股权激励后的真实 DCF）</text>
+        <text x="36" y="133" font-size="11.5" fill="var(--muted)">把员工股票工资（SBC）当真成本扣掉，金融走剩余收益，地产走 FFO</text>
+
+        <rect x="24" y="148" width="403" height="40" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+        <text x="36" y="166" font-size="13" font-weight="700" fill="var(--text)">锚 3 · 零增长与资产底线（盈利能力价值 EPV / 净资产）</text>
+        <text x="36" y="181" font-size="11.5" fill="var(--muted)">假设未来完全不增长，光靠现有生意或清算净资产兜底值多少钱</text>
+
+        <rect x="24" y="196" width="403" height="40" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+        <text x="36" y="214" font-size="13" font-weight="700" fill="var(--text)">锚 4 · 自身 5 年历史分位（按财报披露日对齐）</text>
+        <text x="36" y="229" font-size="11.5" fill="var(--muted)">杜绝“偷看未来”，纵向看自己过去 5 年估值带的中位与 P25–P75</text>
+
+        <rect x="477" y="10" width="435" height="240" rx="14" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5"/>
+        <text x="495" y="36" font-size="14" font-weight="800" fill="var(--purple)">市场前瞻与横向补充三锚（行情 + 资本效率）</text>
+
+        <rect x="493" y="52" width="403" height="48" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+        <text x="505" y="72" font-size="13" font-weight="700" fill="var(--text)">锚 5 · 横向同行可比锚（Peers）</text>
+        <text x="505" y="89" font-size="11.5" fill="var(--muted)">拉取 3–5 家核心同行估值倍数（支持在网页直接改同行并重算）</text>
+
+        <rect x="493" y="110" width="403" height="48" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+        <text x="505" y="130" font-size="13" font-weight="700" fill="var(--text)">锚 6 · 前瞻一致预期（Consensus）</text>
+        <text x="505" y="147" font-size="11.5" fill="var(--muted)">华尔街分析师目标价区间与未来 12 个月预期市盈率（Fwd P/E）</text>
+
+        <rect x="493" y="168" width="403" height="68" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+        <text x="505" y="188" font-size="13" font-weight="700" fill="var(--text)">锚 7 · 资本效率与真实股东回报锚</text>
+        <text x="505" y="205" font-size="11.5" fill="var(--muted)">看 ROIC − WACC 价差 + 股息率 + 回购率 − 股权激励稀释拖累，</text>
+        <text x="505" y="222" font-size="11.5" fill="var(--muted)">按目标现金回报率映射回价格轴（可选叠加多业务分部 SOTP）</text>
+
+        <line x1="443" y1="130" x2="477" y2="130" stroke="var(--text-2)" stroke-width="2" marker-end="url(#arr1)"/>
+        <defs>
+          <marker id="arr1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--text-2)"/>
+          </marker>
+        </defs>
+      </svg>
+    </div>
+
+    <div class="callout quick">
+      <strong>顺手秒懂（先认识 5 个高频词）：</strong><br />
+      • <strong>股权激励（SBC）</strong>：公司发股票而不是现金当工资。虽然当下不掏现金，但会摊薄老股东股权，本质是真实成本。<br />
+      • <strong>自由现金流（FCF）</strong>：主业赚回来的现金，扣掉买设备、建机房等资本开支（CapEx）后真正能落袋的钱。<br />
+      • <strong>加权平均资本成本（WACC）</strong>：投资者愿意借钱或入股这家公司要求的<strong>最低年化回报率门槛</strong>（也可以理解成“把未来钱折算回今天时的打折力度”）。<br />
+      • <strong>投入资本回报率（ROIC）</strong>：公司把钱投进生意里一年能赚回多少百分比。<strong><code>ROIC &gt; WACC</code></strong> 说明越扩张越帮股东赚钱。<br />
+      • <strong>分部加总估值（SOTP）</strong>：把多业务巨头（比如同时做电商、云计算和广告）拆开按各自行业倍数估价再相加，扣掉净债务后除以总股数。
+    </div>
+
+    <div class="callout note">
+      <strong>💡 趣味冷知识：为什么叫「足球场图（Football Field Chart）」？</strong><br />
+      把不同估值方法画成横向区间条并排对比的版式，源自华尔街投行在并购提案演示稿中的经典图表（详见 <em>Investment Banking</em>，Rosenbaum &amp; Pearl，2009 年初版）。一条条横条加竖直参考线很像美式橄榄球场的码线，因此俗称「足球场图」。
+    </div>
+  </section>
+
+  <!-- Chapter 3 -->
+  <section id="ch3">
+    <h2><span class="ch-num">第 3 章</span> 界面导航：顶栏三排控件与 5 个参数全解</h2>
+    <p>打开工作台网页后，最顶部按功能分成<strong>三排</strong>——不要把第一排的「操作按钮」和第二排的「估值参数」混为一谈：</p>
+
+    <div class="mock-shell" aria-label="工作台顶栏三排结构示意图">
+      <div class="mock-zone">
+        <div class="mock-zone-label">① 第一排：操作按钮区（输入代码、决定“怎么刷数据”）</div>
+        <div class="mock-row">
+          <span class="mock-input">AAPL</span>
+          <span class="mock-btn primary">查询分析</span>
+          <span class="mock-btn">⚡ 仅刷现价</span>
+          <span class="mock-btn">📊 刷同行/预期</span>
+          <span class="mock-btn warn">🔄 重跑 Apify</span>
+          <span class="mock-btn">🔍 审计溯源</span>
+          <span class="mock-btn">🌓 主题: 自动</span>
+        </div>
+      </div>
+      <div class="mock-zone">
+        <div class="mock-zone-label">② 第二排：估值参数控制栏（调节估值“尺子的松紧”，共 5 个控件）</div>
+        <div class="mock-row">
+          <span class="mock-ctrl"><b>SBC 口径</b> ▾</span>
+          <span class="mock-ctrl"><b>CapEx 口径</b> ▾</span>
+          <span class="mock-ctrl"><b>终值法</b> ▾</span>
+          <span class="mock-ctrl"><b>全局 WACC(%)</b> [ 自动 ]</span>
+          <span class="mock-ctrl"><b>锚7目标回报(%)</b> [ Rf+2% ]</span>
+        </div>
+      </div>
+      <div class="mock-zone">
+        <div class="mock-zone-label">③ 第三排：观察池 / 快捷入口（一键切换常看标的 + 右侧显示数据源就绪状态）</div>
+        <div class="mock-row">
+          <span class="pill info">AAPL</span>
+          <span class="pill">NVDA</span>
+          <span class="pill">MSFT</span>
+          <span class="pill">AMZN</span>
+          <span class="pill">JPM</span>
+          <span class="pill">O</span>
+          <span class="pill">TSM</span>
+          <span class="pill" style="margin-left:auto;">右侧状态徽章：数据源已就绪</span>
+        </div>
+      </div>
+    </div>
+
+    <h3>① 第一排：每个操作按钮什么时候点？</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th style="width:155px;">按钮</th><th>点击后发生了什么</th><th style="width:200px;">什么时候用它</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>查询分析</strong></td>
+            <td>按当前参数读取该股票的完整报告（已有近期缓存会秒开；第一次查或换了全新参数组合会重新计算）。</td>
+            <td>刚输入新股票代码，或刚改完第二排参数想看新结果。</td>
+          </tr>
+          <tr>
+            <td><strong>⚡ 仅刷现价</strong></td>
+            <td>只更新最新股价，并在本地立刻重算所有估值锚较现价的偏离度与股东回报率，<strong>不重跑财报底稿</strong>。</td>
+            <td>平时看盘、收盘后想知道“涨跌后现在离锚点还有多远”。</td>
+          </tr>
+          <tr>
+            <td><strong>📊 刷同行/预期</strong></td>
+            <td>重新拉取同行估值倍数（锚 5）与华尔街最新目标价/前瞻市盈率（锚 6），不重跑财报底稿。</td>
+            <td>大盘风格切换、同行集体大涨大跌，或有分析师集体调目标价后。</td>
+          </tr>
+          <tr>
+            <td><strong>🔄 重跑 Apify</strong></td>
+            <td>跳过本地 7 天财报底稿缓存，强制重新解析官方最新财报并重算质地与四锚模型。</td>
+            <td>公司刚发完新季报/年报，想立刻看到更新后的底稿。</td>
+          </tr>
+          <tr>
+            <td><strong>🔍 审计溯源</strong></td>
+            <td>打开右侧溯源抽屉，查看每份数据的来源、截止日期、缓存是否命中、计算公式与原始标签。</td>
+            <td>对某个分数或目标价有疑问，想确认“这个数到底怎么算出来的”。</td>
+          </tr>
+          <tr>
+            <td><strong>🌓 主题: 自动</strong></td>
+            <td>循环切换「自动（07:00–19:00 浅色 / 夜间深色）→ 浅色 → 深色」，所有图表自动重绘。</td>
+            <td>白天/夜晚按个人眼睛舒适度随时切换。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>② 第二排：5 个估值参数控件完全说明书（默认值、填与不填的区别、怎么填）</h3>
+    <p>这 5 个控件决定<strong>“用严尺子还是松尺子量估值”</strong>。第一次查一只股票时，建议<strong>全部保持默认（两个输入框留空）</strong>先看基准图，再按需要调整做对比压力测试：</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:140px;">参数控件</th>
+            <th style="width:145px;">默认值 / 范围</th>
+            <th>填 vs 不填（切换前后）的区别</th>
+            <th style="width:230px;">建议怎么填 / 什么时候动它</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>SBC 口径</strong></td>
+            <td>默认：<strong>扣减 SBC</strong><br />（真实所有者盈余）</td>
+            <td>
+              • <strong>扣减 SBC</strong>：把员工股权激励当真成本从自由现金流里扣掉，估值更保守、更贴近老股东真实到手现金。<br />
+              • <strong>忽略 SBC</strong>：按券商常用的“标准 FCF”算，对高股权激励科技股估出的价会明显更高。
+            </td>
+            <td>
+              日常研究建议<strong>保持扣减 SBC</strong>；如果你想对照某篇研报里没扣 SBC 的估值，切过来比一眼差额（就能看出股权激励到底吃掉了多少价值）。
+            </td>
+          </tr>
+          <tr>
+            <td><strong>CapEx 口径</strong></td>
+            <td>默认：<strong>总 CapEx</strong><br />（保守）</td>
+            <td>
+              • <strong>总 CapEx</strong>：把当年买机器、建新数据中心、扩产花的钱全扣掉，扩产高峰期自由现金流会显得很薄。<br />
+              • <strong>维持 CapEx</strong>：用 <code>min(总 CapEx, 折旧摊销)</code> 近似“只维持现有生意不扩产”所需的花费，估值会更接近稳态。
+            </td>
+            <td>
+              常规稳健公司保持<strong>总 CapEx</strong>；遇到微软、亚马逊这类正在猛砸 AI 基建的公司，切到<strong>维持 CapEx</strong>对照看，判断当前现金流少究竟是“生意变差”还是“正在砸钱扩产”。
+            </td>
+          </tr>
+          <tr>
+            <td><strong>终值法</strong></td>
+            <td>默认：<strong>永续增长 Gordon</strong></td>
+            <td>
+              • <strong>永续增长 Gordon</strong>：假设 10 年后公司按很低的固定速度（如 2%–3%）永远长下去，对 WACC 变化很敏感。<br />
+              • <strong>退出倍数 Exit EV/FCF</strong>：假设 10 年后按一个合理的现金流倍数卖掉公司，更贴近现实交易视角。
+            </td>
+            <td>
+              默认即可；如果发现某种股票 Gordon 算出来的区间过于极端，可切到<strong>退出倍数</strong>交叉验证一下，看看两种算法是不是差很多。
+            </td>
+          </tr>
+          <tr>
+            <td><strong>全局 WACC(%)</strong><br /><span class="pill warn" style="margin-top:4px;">填错影响大</span></td>
+            <td>留空：<strong>自动</strong><br />范围：<code>4</code>–<code>25</code>（单位 %，填 <code>10</code> 代表 10%）</td>
+            <td>
+              • <strong>留空（自动）</strong>：系统按当前 10 年期美债利率 + 该股票自身波动风险（Beta）等参数自动算出折现率。<br />
+              • <strong>手动填写</strong>：用你指定的统一折现率<strong>覆盖</strong>自动值，直接同时影响<strong>锚 1 隐含增速、锚 2 DCF、锚 3 EPV 与锚 7 的 <code>ROIC − WACC</code> 价差</strong>。<strong>填得越高，折现越狠，锚 2 和锚 3 价格越低。</strong>
+            </td>
+            <td>
+              • 平时留空即可。<br />
+              • <strong>做压力测试</strong>：担心利率高企或业务有风险，可填 <code>11</code>–<code>13</code> 看“苛刻情况下还值多少钱”。<br />
+              • <strong>公平横比</strong>：把两家股票都统一填 <code>10</code>，避免波动率差异干扰对比。<br />
+              • <em>填后需点「查询分析」生效（首次新数值会重新计算模型）。</em>
+            </td>
+          </tr>
+          <tr>
+            <td><strong>锚7目标回报(%)</strong></td>
+            <td>留空：<strong>Rf+2%</strong><br />范围：<code>1.5</code>–<code>20</code>（单位 %，填 <code>8</code> 代表 8%）</td>
+            <td>
+              • <strong>留空（Rf+2%）</strong>：以 10 年期美债无风险利率（<code>Rf</code>）为基准，自动生成目标现金回报率带 <code>[Rf+3.5%, Rf+2.0%, Rf+1.0%]</code>。<br />
+              • <strong>手动填写（假设填 <code>y%</code>）</strong>：改为以 <code>y%</code> 为中枢，自动生成 <code>[y+1.5%, y%, y−1.0%]</code>（最低 1.5%），用「每股真实自由现金流 ÷ 目标回报率」直接算出 <strong>锚 7 的低/中/高价格带</strong>。<strong>填得越高，你要求回本越快，对应合理买入价就越低。</strong>
+            </td>
+            <td>
+              • 比如无风险利率 4.25% 时，默认中枢要求 6.25% 回报。<br />
+              • 保守型投资者若规定“不给我 8% 自由现金流回报我不买”，直接填 <code>8</code>。<br />
+              • <strong>本地瞬间重算</strong>，改完点「查询分析」或「⚡ 仅刷现价」即可，<strong>不会触发财报底稿重跑</strong>！
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout good">
+      <strong>一个极易忽略但非常实用的好习惯：</strong><br />
+      每次查完股票，先扫一眼顶栏下方的<strong>「身份与缓存状态条」</strong>，确认两个日期：① <strong>报告期末日</strong>（这份财报统计到哪天？比如外企年报可能停留在上一个财年）② <strong>现价日期</strong>（是不是今天的价格？）。确认日期对得上，后面的判断才有意义。
+    </div>
+
+    <h3>③ 深入一点：<code>WACC</code> 和「锚7目标回报(%)」到底怎么区分、怎么填？</h3>
+    <p>这两个输入框看起来很像，其实在估值公式里就是“亲兄弟”，只差一个<strong>长期增速 <code>g</code></strong>：</p>
+
+    <div class="callout quick">
+      <strong>一句话打通直觉：<code>WACC（总要求回报率） ≈ 当年现金收益率（锚7目标回报） + 未来长期增速 g</code></strong><br />
+      • <strong>别误解成“第 2 年变 10%、第 3 年变 14%”</strong>：假设花 <code>$100</code> 买一只股，第 1 年现金流 <code>$6</code>（<code>6%</code>）、以后每年涨 <code>4%</code>。第 2 年现金流乘 <code>1.04</code> 变成 <code>$6.24</code>，但合理市值也同步涨 <code>4%</code> 变成 <code>$104</code>——所以<strong>按当年市值算</strong>，每一年都是 <code>6% 现金 + 4% 增值 = 10%</code> 复利总回报。<br />
+      • <strong>实操上怎么分</strong>：<strong><code>WACC</code></strong> 管未来多年的总回报门槛（同时驱动锚 1/2/3 与锚 7 价差）；<strong><code>锚7目标回报(%)</code></strong> 管当下“现金版回本门槛”（<code>1 ÷ 目标回报</code> 就是你愿意付的最高 FCF 倍数，只改锚 7 价格带且本地瞬间重算）。
+    </div>
+
+    <div class="grid-2">
+      <div class="mini-card">
+        <h4>什么是 <code>Rf</code>？为什么锚 7 默认 <code>Rf + 2%</code>？</h4>
+        <p><strong><code>Rf</code>（无风险利率）</strong>通常取 <strong>10 年期美国国债收益率</strong>（实时读取，读不到兜底 <code>4.25%</code>），也就是“几乎不冒风险躺赚的回报地板线”。</p>
+        <p style="margin-top:6px;">买股票比买国债多冒了风险，所以光靠当期真实自由现金流，就应比国债多要一点安全垫。默认区间是 <code>[Rf+3.5%, Rf+2.0%, Rf+1.0%]</code>——以 <code>2026-12-26</code> 快照 <code>Rf = 5.04%</code> 为例，对应目标回报 <strong><code>6.04% – 8.54%</code>（中枢 <code>7.04%</code>）</strong>，换算下来约 <strong><code>11.7 – 16.6 倍</code>（中枢 <code>14.2 倍</code>）真实自由现金流</strong>，而且会随美债利率自动浮动。</p>
+      </div>
+      <div class="mini-card">
+        <h4>默认 <code>WACC</code> 取决于什么？</h4>
+        <p>按标准公式，由 4 个因素共同决定：<strong>① 10 年期美债 <code>Rf</code></strong>、<strong>② 股价波动弹性 <code>Beta</code>（影响最大）</strong>、<strong>③ 股票风险溢价 <code>ERP</code>（约 5%）</strong>、<strong>④ 负债占比与税后借款成本</strong>。</p>
+        <p style="margin-top:6px;">以 <code>Rf = 5.04%</code> 真实快照为例：低波动 REITs <code>O</code>（Beta 0.62）为 <strong><code>8.14%</code></strong>；稳健科技/金融 <code>FTNT / MSFT / JPM / AAPL / GOOGL</code>（Beta 0.94–1.20）为 <strong><code>9.72% – 10.81%</code></strong>；高成长 <code>AVGO / NFLX / TSM</code>（Beta 1.42–1.52）为 <strong><code>11.92% – 12.65%</code></strong>；强周期半导体 <code>ASML / COHR / NVDA / MU</code>（Beta 1.83–2.46）为 <strong><code>14.11% – 14.96%</code></strong>（接近约 15% 封顶）。</p>
+      </div>
+    </div>
+
+    <div class="callout warn" style="margin-bottom:10px;">
+      <strong>什么时候需要手动设置「全局 WACC(%)」？</strong><br />
+      平时<strong>直接留空（自动）</strong>即可；只有下面 3 种情况建议动手填：<br />
+      1) <strong>避免被高 <code>Beta</code> 误伤（反向检查）</strong>：像 <code>NVDA</code>、<code>MU</code> 自动算出近 <code>15%</code> 非常苛刻，想问“如果它变成成熟龙头（如 <code>10%–11%</code>）值多少钱？”就填一次。<br />
+      2) <strong>用同一把尺子公平横比</strong>：比较两家业务接近但近期股价波动不同的公司（如 <code>AVGO</code> vs <code>NVDA</code>），统一填 <code>10%</code> 或 <code>11%</code> 排除波动干扰。<br />
+      3) <strong>做利率 / 风险压力测试</strong>：觉得某公司有地缘、客户集中或高负债隐患，自动给的 <code>10%</code> 太乐观 → 调高到 <code>12%–13%</code> 看最差情况下还有没有安全边际。
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th style="width:130px;">建议填多少</th><th style="width:210px;">适用场景</th><th>含义与提醒</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>留空（自动）</strong></td>
+            <td>日常基准研究（推荐）</td>
+            <td>尊重当前美债利率与个股自身波动风险，不用拍脑袋。</td>
+          </tr>
+          <tr>
+            <td><strong><code>8% – 9%</code></strong></td>
+            <td>低波动公用事业 / REITs / 降息假设</td>
+            <td>偏宽松的尺子；除非美债利率回到极低水平，通常不建议填低于 <code>8%</code>。</td>
+          </tr>
+          <tr>
+            <td><strong><code>10% – 11%</code></strong></td>
+            <td><strong>最常用统一横比尺子</strong> / 高 Beta 股回归成熟假设</td>
+            <td>比如想把 <code>NVDA</code> 和 <code>AVGO</code> 拉到同一风险尺子上公平比价，或测“未来变成成熟龙头后值多少钱”。</td>
+          </tr>
+          <tr>
+            <td><strong><code>12% – 14%</code></strong></td>
+            <td>高波动成长股 / 强周期股 / 保守压力测试</td>
+            <td>苛刻尺子，测“利率高企或风险加大时还有没有安全边际”。注：<code>WACC</code> 差 <code>1%–2%</code>，DCF 价格往往能差 <code>20%–35%</code>。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Chapter 4 -->
+  <section id="ch4">
+    <h2><span class="ch-num">第 4 章</span> 核心主视图：怎么看懂「七锚足球场图」与四家实战</h2>
+
+    <h3>看图前：三步读懂七锚足球场图（不要从上往下瞎扫）</h3>
+    <div class="grid-3">
+      <div class="step-card">
+        <span class="step-num">第 1 步</span>
+        <h4>先找竖直红色虚线（现价）</h4>
+        <p>红线落在大多数色条<strong>最左边</strong> → 市场可能悲观给了折价；落在色条<strong>中间扎堆区</strong> → 相对合理；跑到绝大多数色条<strong>最右边</strong> → 市场已经打入了很高的乐观预期。</p>
+      </div>
+      <div class="step-card">
+        <span class="step-num">第 2 步</span>
+        <h4>先看「主参考」，过滤「谨慎」</h4>
+        <p>不要把 7 根条子平均看待！先屏蔽标着 <code>[谨慎]</code> 或 <code>[辅助]</code> 的尺子（例如强周期股的锚 4 历史分位），重点盯紧剩下标着 <code>[主参考]</code> 的锚点是不是指向同一个大方向。</p>
+      </div>
+      <div class="step-card">
+        <span class="step-num">第 3 步</span>
+        <h4>把“分歧原因”问清楚</h4>
+        <p>如果 <strong>锚 6（分析师）远高于锚 2（DCF）</strong>，说明市场在买“未来高增长/扩产后回本”，而不是“当下现金流”。此时去看右侧<strong>适用场景诊断</strong>，再决定是调参数还是补 SOTP。</p>
+      </div>
+    </div>
+
+    <h3>交互式实战：切换 4 家真实公司，按买方思路读一遍</h3>
+    <p>下面内置了 <code>2026-12-26</code> 的 4 份真实案例：<strong>苹果（AAPL）</strong>、<strong>英伟达（NVDA）</strong>、<strong>微软（MSFT）</strong>、<strong>博通（AVGO）</strong>。点击按钮或下方表格任意一行，重点看每家公司底部的<strong>「实战判断：我会怎么看这只股票？」</strong>：</p>
+
+    <div class="card">
+      <div class="tab-bar" id="caseTabs">
+        <button class="case-btn active" data-ticker="AAPL" type="button">AAPL · 苹果<small>A级 85.62 · 成熟稳健</small></button>
+        <button class="case-btn" data-ticker="NVDA" type="button">NVDA · 英伟达<small>B级 75.07 · 强周期浪潮</small></button>
+        <button class="case-btn" data-ticker="MSFT" type="button">MSFT · 微软<small>A级 82.25 · 多业务巨头</small></button>
+        <button class="case-btn" data-ticker="AVGO" type="button">AVGO · 博通<small>C级 60.59 · 扣分透明示范</small></button>
+      </div>
+
+      <div id="caseHeader" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;"></div>
+
+      <div class="svg-wrap" id="caseSvgWrap"></div>
+      <div style="font-size:0.8rem;color:var(--muted);margin-bottom:14px;">
+        图例说明：横条为 <code>低位 — 高位</code> 区间，圆点为 <code>中枢价</code>，竖直虚线为 <code>当前股价</code>。为方便色盲与灰阶阅读，每行同时标注文字适用等级（<code>主参考</code> / <code>辅助</code> / <code>谨慎</code>）与显式正负号（<code>+</code> 高于现价 / <code>−</code> 低于现价）。
+      </div>
+
+      <div class="grid-2" style="margin-bottom:0;">
+        <div class="mini-card">
+          <h4>白盒五维质量分 &amp; 扣分算式</h4>
+          <div id="caseDims"></div>
+          <div id="casePenalties" style="margin-top:10px;font-size:0.84rem;"></div>
+        </div>
+        <div class="mini-card">
+          <h4>适用场景诊断 &amp; 资本效率读数</h4>
+          <div id="caseApp"></div>
+          <div id="caseCapEff" style="margin-top:10px;font-size:0.84rem;"></div>
+        </div>
+      </div>
+
+      <div class="playbook" id="casePlaybook"></div>
+    </div>
+
+    <h3>四家公司横向快照对比 <small style="font-weight:500;color:var(--muted);font-size:0.82rem;">（点击任意一行即可切换上方足球场图）</small></h3>
+    <div class="table-wrap">
+      <table id="compareTable">
+        <thead>
+          <tr>
+            <th>代码</th>
+            <th>类型画像</th>
+            <th class="num">现价 ($)</th>
+            <th class="num">原始分 → 最终分</th>
+            <th class="num">F-Score</th>
+            <th class="num">全锚中枢 ($)</th>
+            <th class="num">较现价</th>
+            <th>一句话判断提示</th>
+          </tr>
+        </thead>
+        <tbody id="compareTbody"></tbody>
+      </table>
+    </div>
+
+    <div class="callout note">
+      <strong>💡 趣味冷知识：三大经典排雷模型从哪来？</strong><br />
+      • <strong>Piotroski F-Score（9 项信号灯）</strong>：由芝加哥大学教授 Joseph Piotroski 在 2000 年论文 <em>Value Investing: The Use of Historical Financial Statement Information to Separate Winners from Losers</em> 中提出，用来衡量盈利、杠杆与经营效率的边际改善。<br />
+      • <strong>Beneish M-Score（盈余操纵预警）</strong>：由印第安纳大学教授 Messod Beneish 在 1999 年提出，<code>−1.78</code> 是常见警戒线（高于它提示需重点核查；高成长与大并购公司容易误报，必须结合现金流复核）。<br />
+      • <strong>Greenwald EPV（零增长盈利能力价值）</strong>：出自哥伦比亚商学院教授 Bruce Greenwald 等人合著的 <em>Value Investing: From Graham to Buffett and Beyond</em>（2001）。
+    </div>
+  </section>
+
+  <!-- Chapter 5 -->
+  <section id="ch5">
+    <h2><span class="ch-num">第 5 章</span> 六个研究标签页：每个页面怎么用来辅助判断？</h2>
+    <p>足球场图下方有 6 个标签页。不要把它们当成冷冰冰的数据仓库，下面按<strong>「解决什么疑问 → 重点盯哪 3 处 → 看完怎么下判断」</strong>拆解每一页的用法：</p>
+
+    <div class="tab-guide">
+      <div class="tab-guide-head">
+        <h3>Tab 1 · 质地评估与财务排雷（默认首屏）</h3>
+        <span class="pill ok">决定“值不值得研究”</span>
+      </div>
+      <div class="trio-grid">
+        <div class="trio-box">
+          <strong class="trio-label">① 解决什么疑问</strong>
+          这家公司到底靠真本事赚钱，还是靠赊账、囤货或发股票硬撑利润？有没有一票否决的财报硬伤？
+        </div>
+        <div class="trio-box look">
+          <strong class="trio-label">② 重点盯哪 3 处</strong>
+          1) <strong>原始分 → 最终分</strong>差距多大、扣分原因是什么；<br />
+          2) <strong>重述分级</strong>是不是 <code>8-K Item 4.02</code>（重大红线）；<br />
+          3) <strong>Piotroski 9 项信号灯</strong>里亮红灯的是短期波动还是杠杆恶化。
+        </div>
+        <div class="trio-box act">
+          <strong class="trio-label">③ 看完怎么下判断</strong>
+          • 触发 <strong>Big R 重述</strong>或持续造血为负 → 普通投资者直接绕道；<br />
+          • 像 NVDA 那样高成长导致 M-Score 降级扣分 → 留着观察，但后续重点核查应收回款。
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-guide">
+      <div class="tab-guide-head">
+        <h3>Tab 2 · 七锚拆解、敏感性与 SOTP</h3>
+        <span class="pill info">决定“安全边际有多厚”</span>
+      </div>
+      <div class="trio-grid">
+        <div class="trio-box">
+          <strong class="trio-label">① 解决什么疑问</strong>
+          如果未来利率变高、增速变慢，内在价值会跌多少？多业务巨头拆开来算到底值多少钱？同行选得对不对？
+        </div>
+        <div class="trio-box look">
+          <strong class="trio-label">② 重点盯哪 3 处</strong>
+          1) <strong>双 5×5 敏感性热力图</strong>（WACC × 永续增速 / 退出倍数）；<br />
+          2) <strong>SBC 估值折价</strong>（扣不扣股权激励差多少）；<br />
+          3) <strong>锚 5 同行列表</strong>里有没有混进商业模式完全不同的公司。
+        </div>
+        <div class="trio-box act">
+          <strong class="trio-label">③ 看完怎么下判断</strong>
+          • 同行不贴切 → 直接在输入框改成更准的 3–5 家点「保存同行并重算」；<br />
+          • 多业务巨头 → 点「+ 新增分部」录入 SOTP，保存后自动叠加到足球场图。
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-guide">
+      <div class="tab-guide-head">
+        <h3>Tab 3 · 季度 / 年度财报明细</h3>
+        <span class="pill purple">决定“趋势在变好还是变坏”</span>
+      </div>
+      <div class="trio-grid">
+        <div class="trio-box">
+          <strong class="trio-label">① 解决什么疑问</strong>
+          公司的收入和利润是在加速、走平还是掉头向下？利润率改善是真降本，还是昙花一现？
+        </div>
+        <div class="trio-box look">
+          <strong class="trio-label">② 重点盯哪 3 处</strong>
+          1) 切<strong>单季明细</strong>看近 4–8 季营收 YoY 是否拐头；<br />
+          2) 对比<strong>营业利润率 vs 真实 FCF（扣 SBC）</strong>走势是否同步；<br />
+          3) 留意标着 <code>[推算Q4]</code> 的行（年报减前三季推算）。
+        </div>
+        <div class="trio-box act">
+          <strong class="trio-label">③ 看完怎么下判断</strong>
+          • 利润率上涨但真实 FCF 下降 → 去看资本开支和存货/应收变化；<br />
+          • 增速放缓而股价仍在高位 → 对照锚 1 警惕“杀估值”。
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-guide">
+      <div class="tab-guide-head">
+        <h3>Tab 4 · 财报对比卡片</h3>
+        <span class="pill warn">财报季用来“验收预期差”</span>
+      </div>
+      <div class="trio-grid">
+        <div class="trio-box">
+          <strong class="trio-label">① 解决什么疑问</strong>
+          刚发布的财报比市场预期好多少？管理层对下季度的指引是上调、维持还是变谨慎？比上季进步还是退步？
+        </div>
+        <div class="trio-box look">
+          <strong class="trio-label">② 重点盯哪 3 处</strong>
+          1) 近 4 季 <strong>实际 vs 一致预期 Beat/Miss 表</strong>；<br />
+          2) <strong>指引变化</strong>与管理层原话摘录（可先粘贴电话会逐字稿）；<br />
+          3) <strong>跨两季并排对比</strong>里的“增量改善”与“退步/新风险”。
+        </div>
+        <div class="trio-box act">
+          <strong class="trio-label">③ 看完怎么下判断</strong>
+          先点「📥 拉取最新官方 8-K」，再用「📋 生成防幻觉财报 Prompt」复制给外部 AI，把结果粘回右侧保存成卡片（若界面上方显示本机 LLM 已就绪，也可直接点「✨ 本机 LLM 一键生成」）。
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-guide">
+      <div class="tab-guide-head">
+        <h3>Tab 5 · 上下游与竞品生态雷达</h3>
+        <span class="pill info">用来“提前听见产业链风声”</span>
+      </div>
+      <div class="trio-grid">
+        <div class="trio-box">
+          <strong class="trio-label">① 解决什么疑问</strong>
+          别家财报有没有提前透露本标的的需求冷暖？（比如微软谷歌加大资本开支 → 利好英伟达；台积电月营收放缓 → 警惕半导体库存周期。）
+        </div>
+        <div class="trio-box look">
+          <strong class="trio-label">② 重点盯哪 3 处</strong>
+          1) 筛选<strong>「仅看财报摘要」</strong>扫一遍关联公司近 45 天业绩；<br />
+          2) 半导体/AI 标的看底部<strong>台链月度营收同比/环比</strong>；<br />
+          3) 默认按 <code>⭐重点 → 本标的 → 财报/SA → 其他新闻</code> 排序。
+        </div>
+        <div class="trio-box act">
+          <strong class="trio-label">③ 看完怎么下判断</strong>
+          • 关键线索点 <strong>⭐</strong> 标重点（置顶、永久保留、优先喂给 AI）；<br />
+          • 噪音文章点 <strong>🗑</strong> 删除（以后同步不会复活）；未标星条目数量多时自动缩短保留期，保持页面清爽。
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-guide">
+      <div class="tab-guide-head">
+        <h3>Tab 6 · Prompt 工坊 &amp; 外部 AI 存档</h3>
+        <span class="pill ok">把前面信息变成“完整投资备忘录”</span>
+      </div>
+      <div class="trio-grid">
+        <div class="trio-box">
+          <strong class="trio-label">① 解决什么疑问</strong>
+          怎么让外部 AI 不编数字、不吹彩虹屁，严格基于眼前这份数据帮我挑刺、做逻辑推演？
+        </div>
+        <div class="trio-box look">
+          <strong class="trio-label">② 3 套模板怎么选</strong>
+          • <strong>深度投资决策</strong>：拟建仓前看赔率与证伪指标；<br />
+          • <strong>做空/排雷质疑者</strong>：<strong>强烈建议买前跑一次</strong>，专挑自己没看见的风险；<br />
+          • <strong>多季度财报复盘</strong>：财报季后梳理趋势拐点。
+        </div>
+        <div class="trio-box act">
+          <strong class="trio-label">③ 看完怎么下判断</strong>
+          勾选要打包的数据块（也可补充最想问的问题）→ 点「复制」或「下载 .md」发给外部 AI → 把 AI 的高质量分析粘回右侧<strong>「保存到标的档案」</strong>，下次复盘能对照当时判断有没有兑现。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Chapter 6 -->
+  <section id="ch6">
+    <h2><span class="ch-num">第 6 章</span> 不同类型股票的判断打法（对号入座）</h2>
+    <p>没有一把尺子通吃所有行业。看到足球场图右侧的<strong>「估值锚适用场景与盲区诊断」</strong>后，直接对照下表调整思路和参数：</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>股票类型（代表）</th><th>看到什么典型现象</th><th>建议怎么调参数 / 怎么补</th><th>判断重点</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>成熟稳健单主业</strong><br />（<code>AAPL</code>）</td>
+            <td>右侧提示「七锚体系高度适用」</td>
+            <td>保持默认：扣 SBC + 总 CapEx + 自动 WACC</td>
+            <td>比现价和锚 2/4/5/7 的差距，警惕把“质地好”误当成“买点好”。</td>
+          </tr>
+          <tr>
+            <td><strong>多业务 / AI 扩产巨头</strong><br />（<code>MSFT</code>、<code>AMZN</code>）</td>
+            <td>锚 2 扣 SBC DCF 远低于历史分位和前瞻目标价，诊断提示补 SOTP</td>
+            <td>对比切到<strong>维持 CapEx</strong> 看稳态现金流，并在 Tab 2 补录 <strong>SOTP 分部估值</strong></td>
+            <td>先分清“现金流变少”是业务恶化还是主动砸钱建机房。</td>
+          </tr>
+          <tr>
+            <td><strong>强周期 / 浪潮型</strong><br />（<code>NVDA</code>、<code>MU</code>、<code>COHR</code>）</td>
+            <td>锚 4 历史分位出现反直觉极端值，多锚极度分歧</td>
+            <td>可把<strong>全局 WACC</strong> 调高（如 <code>11%–13%</code>）测抗压；切终值法「退出倍数」交叉验证</td>
+            <td>提高<strong>锚 6（前瞻一致预期）</strong>与 Tab 5 上下游需求风向的权重，警惕高景气低市盈率陷阱。</td>
+          </tr>
+          <tr>
+            <td><strong>银行 / 保险 / 公用事业</strong><br />（<code>JPM</code>、<code>CB</code>、<code>NEE</code>）</td>
+            <td>五维质地总分自动跳过，主模型切为「剩余收益 RI」</td>
+            <td>无需手工改模型；重点看<strong>净股东回报率</strong>与自己想要求的「锚7目标回报(%)」</td>
+            <td>净资产（BVPS/TBVPS）是下行底线，别拿工业股的自由现金流思路硬套银行。</td>
+          </tr>
+          <tr>
+            <td><strong>REITs 房产信托</strong><br />（<code>O</code>）</td>
+            <td>主模型自动切为「FFO 折现」</td>
+            <td>把「锚7目标回报(%)」设为你期望的最低现金回报率（如对比国债利率 + 2%–3%）</td>
+            <td>看的是营运资金（FFO）和持续分红能力，而非扣完折旧后的账面净利润。</td>
+          </tr>
+          <tr>
+            <td><strong>外企 20-F 标的</strong><br />（<code>TSM</code>、<code>ASML</code>）</td>
+            <td>顶部报告期末日可能早于美国本土季度公司</td>
+            <td>配合 Tab 4 拉取最新官方 <code>6-K</code> 业绩新闻稿 + Tab 5 台链月度营收侧证</td>
+            <td>动笔判断前务必核对数据截止哪个财年/季度，避免拿旧底稿比新股价。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Chapter 7 -->
+  <section id="ch7">
+    <h2><span class="ch-num">第 7 章</span> 什么时候点哪个刷新按钮？（交互决策器）</h2>
+    <p>点击你当下遇到的真实使用场景，马上知道<strong>该点哪个按钮、会不会重跑财报底稿、大概要等多久</strong>：</p>
+
+    <div class="scenario-grid" id="scenarioGrid"></div>
+    <div class="sc-result" id="scenarioResult"></div>
+
+    <div class="callout good" style="margin-top:16px;">
+      <strong>省心记忆口诀：</strong><br />
+      看涨跌点 <strong>「⚡ 仅刷现价」</strong>；看同行目标价变没变点 <strong>「📊 刷同行/预期」</strong>；改完参数点 <strong>「查询分析」</strong>；只有公司<strong>真的发了新季报</strong>，才去点橙色的 <strong>「🔄 重跑 Apify」</strong>。
+    </div>
+  </section>
+
+  <!-- Chapter 8 -->
+  <section id="ch8">
+    <h2><span class="ch-num">第 8 章</span> 常见使用问题解答（FAQ）</h2>
+    <div class="faq-toolbar">
+      <button class="btn-sm" id="faqOpenAll" type="button">展开全部</button>
+      <button class="btn-sm" id="faqCloseAll" type="button">收起全部</button>
+    </div>
+    <div id="faqList"></div>
+  </section>
+
+  <!-- Chapter 9 -->
+  <section id="ch9">
+    <h2><span class="ch-num">第 9 章</span> 可搜索术语与界面按钮速查字典</h2>
+    <input type="search" class="search-box" id="glossarySearch" placeholder="输入中文、英文缩写或按钮名搜索，例如：WACC、锚7、SOTP、仅刷现价、8-K、Little r..." />
+    <div class="glossary-grid" id="glossaryGrid"></div>
+  </section>
+
+  <!-- Chapter 10 -->
+  <section id="ch10">
+    <h2><span class="ch-num">第 10 章</span> 上手自测小练习（6 道情景题）</h2>
+    <div class="quiz-score">
+      当前得分：<span id="qScore">0</span> / <span id="qTotal">6</span>
+      <button class="btn-sm" id="qReset" type="button" style="margin-left:auto;">重新作答</button>
+    </div>
+    <div id="quizWrap"></div>
+  </section>
+
+  <footer>
+    <strong>数据来源与时效说明</strong>：本指南第 1 章与第 4 章的 4 家公司案例数据（AAPL、NVDA、MSFT、AVGO）提取自工作台快照，截至 <strong>2026-12-26</strong>；财报底稿源自美国证券交易委员会（SEC）官方申报文件，实时股价、同行快照与分析师一致预期源自 <code>yfinance</code>。日常使用时请以工作台顶部显示的最新报告期末日与现价日期为准。<br />
+    <strong>免责声明</strong>：本指南与 Equity Anchor Workbench 仅供个人基本面研究、财报学习与信息整理使用，所有评分、估值区间及 AI 提示词模板均不构成任何证券买卖建议或投资收益承诺。投资有风险，决策前请独立核验原始申报文件。
+  </footer>
+</main>
+
+<script>
+// ---------------------------------------------------------------------------
+// Real verified snapshot data (extracted on 2026-12-26)
+// ---------------------------------------------------------------------------
+const CASES = {
+  AAPL: {
+    ticker: "AAPL", name: "Apple Inc.", zhType: "成熟稳健单主业",
+    period: "2026-09-26", filing: "2026-12-23", spot: 345.67, spotDate: "2026-12-26",
+    rawQ: 91.62, finalQ: 85.62, grade: "A", fScore: 9, mScore: -2.516, mRisk: "低风险", zScore: 3.202, zZone: "安全区",
+    regimeZh: "预期与多锚极度分歧", median: 186.19, vsMed: -46.1, rangeLow: 5.87, rangeHigh: 425.0,
+    verdictLevel: "sufficient", verdictTitle: "七锚体系高度适用（可形成闭环决策）",
+    peers: ["MSFT", "GOOGL", "SONY", "DELL", "QCOM"],
+    dims: [
+      { label: "盈利能力与护城河", weight: 20, raw: 98.92, weighted: 19.78 },
+      { label: "现金流创造力", weight: 20, raw: 98.96, weighted: 19.79 },
+      { label: "财务安全垫", weight: 20, raw: 90.52, weighted: 18.10 },
+      { label: "股东友好度", weight: 20, raw: 93.66, weighted: 18.73 },
+      { label: "成长质量", weight: 20, raw: 76.06, weighted: 15.21 }
+    ],
+    penalties: [
+      { label: "存货增速显著快于营收", value: -6, note: "触发高风险警示（存货同比远高于营收增速）" }
+    ],
+    capEff: { roic: 97.23, wacc: 10.38, spread: 86.85, fcfY: 2.40, div: 0.31, bb: 1.70, sbc: 0.27, net: 1.74 },
+    missing: [],
+    playbook: [
+      "<strong>先看红线在哪侧</strong>：竖直红线 <code>$345.67</code> 站在 7 根条子中偏右的极高位，只有分析师目标价（锚 6，<code>$360</code>）在红线右边，其余 5 把历史/现金流/同行尺全在左边。",
+      "<strong>再问市场在赌什么</strong>：看锚 1——现价隐含未来 5 年 FCF 年化增速 <strong>24.5%</strong>，而苹果历史增速只有 <strong>11.3%</strong>，相当于市场把期待值拉高了一倍多。",
+      "<strong>最后下判断</strong>：这是标准的<strong>「顶级好公司（A级、F-Score 9/9、ROIC 97.2%），但买点偏贵、容错率低」</strong>。不追高；若后续想等买点，可把 <code>锚7目标回报</code> 改成自己满意的回报率，或等股价回调靠近历史分位下沿（<code>~$254</code>）再重新评估。顺手去 Tab 3/Tab 4 核查一次那条「存货增速快于营收」扣 6 分是不是新机备货导致。"
+    ],
+    bands: [
+      { num: "锚 1", name: "市场隐含预期 (Reverse)", low: 345.67, mid: 345.67, high: 345.67, vs: 0.0, app: "primary", metric: "隐含 5Y FCF CAGR 24.5% vs 历史 11.3%" },
+      { num: "锚 2", name: "真实现金流 DCF (扣SBC)", low: 117.75, mid: 172.34, high: 252.76, vs: -50.1, app: "primary", metric: "Base $172.34" },
+      { num: "锚 3", name: "零增长盈利底线 (EPV/TBV)", low: 5.87, mid: 84.29, high: 84.29, vs: -75.6, app: "primary", metric: "底线 $84.29" },
+      { num: "锚 4", name: "自身 5Y 历史分位区间", low: 253.77, mid: 288.22, high: 319.94, vs: -16.6, app: "primary", metric: "5Y 均值分位 92%" },
+      { num: "锚 5", name: "横向同行可比锚 (Peers)", low: 161.85, mid: 200.05, high: 204.33, vs: -42.1, app: "primary", metric: "5 家同行中位隐含 $200.05" },
+      { num: "锚 6", name: "前瞻一致预期 (Consensus)", low: 250.00, mid: 360.00, high: 425.00, vs: 4.1, app: "primary", metric: "目标价 $360.00 (Fwd P/E 32.7x)" },
+      { num: "锚 7", name: "资本效率与股东回报锚", low: 97.40, mid: 118.18, high: 137.79, vs: -65.8, app: "primary", metric: "ROIC 97.2% · 价差 +86.8pp" }
+    ]
+  },
+  NVDA: {
+    ticker: "NVDA", name: "NVIDIA CORP", zhType: "强周期 / 资本开支浪潮",
+    period: "2026-10-25", filing: "2026-12-16", spot: 141.83, spotDate: "2026-12-26",
+    rawQ: 95.07, finalQ: 75.07, grade: "B", fScore: 4, mScore: -1.152, mRisk: "高风险", zScore: 12.171, zZone: "安全区",
+    regimeZh: "预期与多锚极度分歧", median: 156.71, vsMed: 10.5, rangeLow: 4.82, rangeHigh: 606.28,
+    verdictLevel: "needs_supplement", verdictTitle: "需重点结合前瞻预期与周期位置判断",
+    peers: ["AMD", "AVGO", "MRVL", "QCOM", "INTC"],
+    dims: [
+      { label: "盈利能力与护城河", weight: 20, raw: 93.45, weighted: 18.69 },
+      { label: "现金流创造力", weight: 20, raw: 91.98, weighted: 18.40 },
+      { label: "财务安全垫", weight: 20, raw: 99.91, weighted: 19.98 },
+      { label: "股东友好度", weight: 20, raw: 90.03, weighted: 18.01 },
+      { label: "成长质量", weight: 20, raw: 100.00, weighted: 20.00 }
+    ],
+    penalties: [
+      { label: "应收账款增速显著快于营收", value: -6, note: "客户回款周期需跟踪" },
+      { label: "会计应计项占比偏高", value: -4, note: "应计比率 27.9%（高于 10% 警戒线）" },
+      { label: "Beneish M-Score 高增长降级", value: -10, note: "读数 -1.152（受 SGI=1.65 抬高；3Y FCF 转化率 84.9%，由硬封顶降级为扣 10 分）" }
+    ],
+    capEff: { roic: 75.28, wacc: 14.94, spread: 60.34, fcfY: 4.11, div: 0.36, bb: 1.90, sbc: 0.22, net: 2.04 },
+    missing: ["周期拐点前瞻盈利验证（请提高锚 6 Forward 权重）"],
+    playbook: [
+      "<strong>先剔除失真条子</strong>：图里锚 4（<code>$427.59</code>）长得吓人，但它标了 <code>[谨慎]</code>——因为高景气年份利润暴增后，拿过去 5 年的高估值倍数乘今天大基数利润会严重高估，<strong>别被它骗去盲目抄底</strong>。",
+      "<strong>再看真正的分歧</strong>：剩下的主力锚打成两派——保守派（锚 2 DCF <code>$83.42</code>、锚 7 <code>$82.98</code>）认为当前利润不可持续维持高增长；前瞻派（锚 6 目标价 <code>$230.00</code>、同行 <code>$306.45</code>）押注 AI 需求延续。",
+      "<strong>最后怎么验证</strong>：<strong>不要只看图下结论！</strong>先看 Tab 1 被扣分的「应收账款回款」和 M-Score 是否恶化，再去 Tab 5 生态雷达盯紧微软/谷歌/Meta 这些大客户的资本开支和台积电月营收——下游只要不砍单，前瞻预期才立得住。"
+    ],
+    bands: [
+      { num: "锚 1", name: "市场隐含预期 (Reverse)", low: 141.83, mid: 141.83, high: 141.83, vs: 0.0, app: "caution", metric: "隐含 5Y FCF CAGR 25.0% vs 历史 334.7%" },
+      { num: "锚 2", name: "真实现金流 DCF (扣SBC)", low: 61.70, mid: 83.42, high: 112.32, vs: -41.2, app: "secondary", metric: "Base $83.42" },
+      { num: "锚 3", name: "零增长盈利底线 (EPV/TBV)", low: 4.82, mid: 45.93, high: 45.93, vs: -67.6, app: "primary", metric: "底线 $45.93" },
+      { num: "锚 4", name: "自身 5Y 历史分位区间", low: 345.59, mid: 427.59, high: 606.28, vs: 201.5, app: "caution", metric: "周期高盈利基数易失真" },
+      { num: "锚 5", name: "横向同行可比锚 (Peers)", low: 199.80, mid: 306.45, high: 453.78, vs: 116.1, app: "primary", metric: "5 家同行中位隐含 $306.45" },
+      { num: "锚 6", name: "前瞻一致预期 (Consensus)", low: 135.00, mid: 230.00, high: 360.00, vs: 62.2, app: "primary", metric: "目标价 $230.00 (Fwd P/E 8.5x)" },
+      { num: "锚 7", name: "资本效率与股东回报锚", low: 68.39, mid: 82.98, high: 96.75, vs: -41.5, app: "primary", metric: "ROIC 75.3% · 价差 +60.3pp" }
+    ]
+  },
+  MSFT: {
+    ticker: "MSFT", name: "MICROSOFT CORP", zhType: "多业务复合巨头",
+    period: "2026-09-30", filing: "2026-12-15", spot: 466.63, spotDate: "2026-12-26",
+    rawQ: 88.25, finalQ: 82.25, grade: "A", fScore: 6, mScore: -2.645, mRisk: "低风险", zScore: 4.778, zZone: "安全区",
+    regimeZh: "预期与多锚极度分歧", median: 315.32, vsMed: -32.4, rangeLow: 44.74, rangeHigh: 870.0,
+    verdictLevel: "needs_supplement", verdictTitle: "建议补齐 SOTP 分部估值锚",
+    peers: ["GOOGL", "AMZN", "ORCL", "CRM", "AAPL"],
+    dims: [
+      { label: "盈利能力与护城河", weight: 20, raw: 98.87, weighted: 19.77 },
+      { label: "现金流创造力", weight: 20, raw: 80.65, weighted: 16.13 },
+      { label: "财务安全垫", weight: 20, raw: 93.64, weighted: 18.73 },
+      { label: "股东友好度", weight: 20, raw: 74.21, weighted: 14.84 },
+      { label: "成长质量", weight: 20, raw: 93.86, weighted: 18.77 }
+    ],
+    penalties: [
+      { label: "存货增速显著快于营收", value: -6, note: "硬件/数据中心备货增速偏快" }
+    ],
+    capEff: { roic: 26.04, wacc: 10.14, spread: 15.90, fcfY: 1.36, div: 0.78, bb: 0.60, sbc: 0.36, net: 1.02 },
+    missing: ["SOTP 分部加总锚（已在 Tab 2 提供手工录入入口）"],
+    playbook: [
+      "<strong>先解释“怪现象”</strong>：明明是 A 级龙头（82.25 分），锚 2 DCF 却只有 <code>$82.49</code>，和锚 4 历史分位（<code>$567.54</code>）及锚 6（<code>$630.00</code>）差了 7 倍——红线 <code>$466.63</code> 正好卡在两派正中间！",
+      "<strong>立刻换参数验证</strong>：微软正处于 AI 数据中心砸钱高峰，总 CapEx 飙升暂时压瘪了自由现金流。此时应立刻把顶栏「<strong>CapEx 口径</strong>」切到 <strong>维持 CapEx</strong> 重算一遍，看“不扩产稳态现金流”到底支撑什么股价。",
+      "<strong>再补齐盲区</strong>：右侧适用诊断已经提醒它是「多业务复合巨头」——去 Tab 2 把 Azure 云、Office、Windows/游戏拆开录入 <strong>SOTP</strong>，然后去 Tab 4 盯每季财报里管理层对“AI 资本开支何时开始兑现利润”的原话。"
+    ],
+    bands: [
+      { num: "锚 1", name: "市场隐含预期 (Reverse)", low: 466.63, mid: 466.63, high: 466.63, vs: 0.0, app: "primary", metric: "隐含 5Y FCF CAGR 35.1% vs 历史 3.1%" },
+      { num: "锚 2", name: "真实现金流 DCF (扣SBC)", low: 55.11, mid: 82.49, high: 123.47, vs: -82.3, app: "secondary", metric: "Base $82.49（AI CapEx 压低短期 FCF）" },
+      { num: "锚 3", name: "零增长盈利底线 (EPV/TBV)", low: 44.74, mid: 171.17, high: 171.17, vs: -63.3, app: "primary", metric: "底线 $171.17" },
+      { num: "锚 4", name: "自身 5Y 历史分位区间", low: 498.73, mid: 567.54, high: 619.60, vs: 21.6, app: "primary", metric: "5Y 均值分位 35%" },
+      { num: "锚 5", name: "横向同行可比锚 (Peers)", low: 313.93, mid: 459.47, high: 557.23, vs: -1.5, app: "caution", metric: "多业务缺少单一同行" },
+      { num: "锚 6", name: "前瞻一致预期 (Consensus)", low: 440.00, mid: 630.00, high: 870.00, vs: 35.0, app: "primary", metric: "目标价 $630.00 (Fwd P/E 19.2x)" },
+      { num: "锚 7", name: "资本效率与股东回报锚", low: 74.65, mid: 90.58, high: 105.61, vs: -80.6, app: "primary", metric: "ROIC 26.0% · 价差 +15.9pp" }
+    ]
+  },
+  AVGO: {
+    ticker: "AVGO", name: "Broadcom Inc.", zhType: "强周期 / 资本开支浪潮",
+    period: "2026-11-01", filing: "2026-12-23", spot: 398.38, spotDate: "2026-12-26",
+    rawQ: 82.59, finalQ: 60.59, grade: "C", fScore: 8, mScore: -1.234, mRisk: "高风险", zScore: 5.097, zZone: "安全区",
+    regimeZh: "已计入成长溢价", median: 306.30, vsMed: -23.1, rangeLow: 64.29, rangeHigh: 690.0,
+    verdictLevel: "needs_supplement", verdictTitle: "需重点结合前瞻预期与周期位置判断",
+    peers: ["NVDA", "MRVL", "QCOM", "TXN", "ADI"],
+    dims: [
+      { label: "盈利能力与护城河", weight: 20, raw: 80.86, weighted: 16.17 },
+      { label: "现金流创造力", weight: 20, raw: 100.00, weighted: 20.00 },
+      { label: "财务安全垫", weight: 20, raw: 97.16, weighted: 19.43 },
+      { label: "股东友好度", weight: 20, raw: 34.93, weighted: 6.99 },
+      { label: "成长质量", weight: 20, raw: 100.00, weighted: 20.00 }
+    ],
+    penalties: [
+      { label: "应收账款增速显著快于营收", value: -6, note: "同比背离警示" },
+      { label: "存货增速显著快于营收", value: -6, note: "需关注去库节奏" },
+      { label: "股权激励 (SBC) 稀释偏重", value: -5, note: "近 3 年稀释股本扩张较快" },
+      { label: "Beneish M-Score 高增长警示", value: -5, note: "读数 -1.234（受并购/高增影响，降级为 −5 分警示）" }
+    ],
+    capEff: { roic: 28.95, wacc: 11.92, spread: 17.03, fcfY: 1.90, div: 0.64, bb: 0.43, sbc: 0.43, net: 0.64 },
+    missing: ["周期拐点前瞻盈利验证（请提高锚 6 Forward 权重）"],
+    playbook: [
+      "<strong>先看“为什么只拿 C 级”</strong>：现金流和成长两项拿了满分，但「股东友好度」只有 <code>34.93/100</code>（回购 <code>0.43%</code> 刚好被 SBC 稀释 <code>0.43%</code> 抵消！），再加上 4 项红旗一共扣掉 <strong>−22 分</strong>（<code>82.59 → 60.59</code>）。",
+      "<strong>再看红线在图上的位置</strong>：红线 <code>$398.38</code> 几乎和锚 4 历史中位（<code>$392.41</code>）、锚 5 同行中位（<code>$406.45</code>）重叠；锚 1 隐含增速 <strong>33.8%</strong> 也和历史 <strong>33.7%</strong> 几乎打平——说明市场给的既不算狂热也不算捡便宜。",
+      "<strong>最后决定怎么跟踪</strong>：适合用 Tab 6 的「<strong>做空/排雷质疑者</strong>」模板专门拷问两件事：① 并购和 AI 高增长过去之后，应收/存货背离能不能消化？② 如果增速从 33% 掉回 15%，股价会向保守锚 2（<code>$220.19</code>）回落多少？"
+    ],
+    bands: [
+      { num: "锚 1", name: "市场隐含预期 (Reverse)", low: 398.38, mid: 398.38, high: 398.38, vs: 0.0, app: "caution", metric: "隐含 5Y FCF CAGR 33.8% vs 历史 33.7%" },
+      { num: "锚 2", name: "真实现金流 DCF (扣SBC)", low: 153.12, mid: 220.19, high: 313.85, vs: -44.7, app: "secondary", metric: "Base $220.19" },
+      { num: "锚 3", name: "零增长盈利底线 (EPV/TBV)", low: 64.29, mid: 64.29, high: 64.29, vs: -83.9, app: "primary", metric: "底线 $64.29" },
+      { num: "锚 4", name: "自身 5Y 历史分位区间", low: 244.69, mid: 392.41, high: 665.84, vs: -1.5, app: "caution", metric: "5Y 均值分位 52%" },
+      { num: "锚 5", name: "横向同行可比锚 (Peers)", low: 303.84, mid: 406.45, high: 427.57, vs: 2.0, app: "primary", metric: "5 家同行中位隐含 $406.45" },
+      { num: "锚 6", name: "前瞻一致预期 (Consensus)", low: 350.00, mid: 490.00, high: 690.00, vs: 23.0, app: "primary", metric: "目标价 $490.00 (Fwd P/E 12.9x)" },
+      { num: "锚 7", name: "资本效率与股东回报锚", low: 88.74, mid: 107.68, high: 125.55, vs: -73.0, app: "primary", metric: "ROIC 29.0% · 价差 +17.0pp" }
+    ]
+  }
+};
+
+const APP_ZH = {
+  primary: { text: "主参考", cls: "ok" },
+  secondary: { text: "辅助", cls: "info" },
+  caution: { text: "谨慎", cls: "warn" },
+  not_applicable: { text: "不适用", cls: "bad" }
+};
+
+function fmtPct(v) {
+  if (v == null) return "N/A";
+  const sign = v > 0 ? "+" : (v < 0 ? "−" : "");
+  return `${sign}${Math.abs(v).toFixed(1)}%`;
+}
+
+// ---------------------------------------------------------------------------
+// Theme & Mobile Sidebar
+// ---------------------------------------------------------------------------
+const THEME_KEY = "eaw_guide_theme";
+let themePref = localStorage.getItem(THEME_KEY) || "auto";
+
+function resolveTheme(pref) {
+  if (pref === "light" || pref === "dark") return pref;
+  const hr = new Date().getHours();
+  return (hr >= 7 && hr < 19) ? "light" : "dark";
+}
+function applyTheme() {
+  const res = resolveTheme(themePref);
+  document.documentElement.setAttribute("data-theme", res);
+  const labelMap = { auto: "自动", light: "浅色", dark: "深色" };
+  document.getElementById("themeLabel").textContent = `主题：${labelMap[themePref]}`;
+  document.getElementById("themeToggleMobile").textContent = labelMap[themePref];
+}
+function cycleTheme() {
+  const order = ["auto", "light", "dark"];
+  themePref = order[(order.indexOf(themePref) + 1) % order.length];
+  localStorage.setItem(THEME_KEY, themePref);
+  applyTheme();
+}
+document.getElementById("themeToggle").addEventListener("click", cycleTheme);
+document.getElementById("themeToggleMobile").addEventListener("click", cycleTheme);
+applyTheme();
+
+const sidebar = document.getElementById("sidebar");
+const backdrop = document.getElementById("sidebarBackdrop");
+function closeDrawer() {
+  sidebar.classList.remove("open");
+  backdrop.classList.remove("show");
+}
+document.getElementById("menuToggle").addEventListener("click", () => {
+  sidebar.classList.add("open");
+  backdrop.classList.add("show");
+});
+document.getElementById("sidebarClose").addEventListener("click", closeDrawer);
+backdrop.addEventListener("click", closeDrawer);
+document.querySelectorAll("#tocNav a").forEach(a => a.addEventListener("click", closeDrawer));
+
+// Scroll spy
+const sections = Array.from(document.querySelectorAll("main section[id]"));
+const tocLinks = Array.from(document.querySelectorAll("#tocNav a"));
+const io = new IntersectionObserver((entries) => {
+  entries.forEach(en => {
+    if (en.isIntersecting) {
+      tocLinks.forEach(l => l.classList.toggle("active", l.getAttribute("href") === `#${en.target.id}`));
+    }
+  });
+}, { rootMargin: "-15% 0px -70% 0px" });
+sections.forEach(s => io.observe(s));
+
+// ---------------------------------------------------------------------------
+// Interactive Case Switcher & Inline SVG Football Field
+// ---------------------------------------------------------------------------
+let currentTicker = "AAPL";
+
+function renderFootballFieldSvg(c) {
+  const W = 960, rowH = 44, topPad = 40, botPad = 36;
+  const H = topPad + c.bands.length * rowH + botPad;
+  const leftLabelW = 306, rightInfoW = 192;
+  const plotX = leftLabelW, plotW = W - leftLabelW - rightInfoW;
+
+  const allVals = [c.spot];
+  c.bands.forEach(b => { allVals.push(b.low, b.mid, b.high); });
+  const maxV = Math.max(...allVals) * 1.06;
+  const xOf = (v) => plotX + (Math.max(0, v) / maxV) * plotW;
+
+  const ticks = 5;
+  let gridLines = "";
+  for (let i = 0; i <= ticks; i++) {
+    const val = (maxV / ticks) * i;
+    const x = xOf(val);
+    gridLines += `<line x1="${x.toFixed(1)}" y1="${topPad - 8}" x2="${x.toFixed(1)}" y2="${H - botPad}" stroke="var(--border)" stroke-width="1"/>`;
+    gridLines += `<text x="${x.toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="11.5" fill="var(--muted)">$${Math.round(val)}</text>`;
+  }
+
+  const barColors = {
+    primary: "var(--accent)",
+    secondary: "var(--purple)",
+    caution: "var(--amber)",
+    not_applicable: "var(--muted)"
+  };
+
+  let rows = "";
+  c.bands.forEach((b, idx) => {
+    const cy = topPad + idx * rowH + rowH / 2;
+    const x1 = xOf(b.low), x2 = xOf(b.high), xm = xOf(b.mid);
+    const col = barColors[b.app] || "var(--accent)";
+    const appText = (APP_ZH[b.app] || APP_ZH.primary).text;
+    const barW = Math.max(x2 - x1, 6);
+    const bx = (x2 - x1 < 6) ? xm - 3 : x1;
+    rows += `
+      <rect x="4" y="${cy - 18}" width="${W - 8}" height="36" rx="6" fill="${idx % 2 === 0 ? "transparent" : "var(--surface-2)"}" opacity="0.55"/>
+      <text x="12" y="${cy - 2}" font-size="12.5" font-weight="700" fill="var(--text)">${b.num} · ${b.name}</text>
+      <text x="12" y="${cy + 13}" font-size="10.8" fill="var(--muted)">[${appText}] ${b.metric}</text>
+      <rect x="${bx.toFixed(1)}" y="${cy - 8}" width="${barW.toFixed(1)}" height="16" rx="5" fill="${col}" opacity="0.38" stroke="${col}" stroke-width="1.6"/>
+      <circle cx="${xm.toFixed(1)}" cy="${cy}" r="5.5" fill="${col}" stroke="var(--surface)" stroke-width="1.8"/>
+      <text x="${W - rightInfoW + 14}" y="${cy - 2}" font-size="12" font-weight="700" fill="var(--text)">$${b.mid.toFixed(2)} (${fmtPct(b.vs)})</text>
+      <text x="${W - rightInfoW + 14}" y="${cy + 13}" font-size="10.5" fill="var(--muted)">区间 $${b.low.toFixed(0)} – $${b.high.toFixed(0)}</text>
+    `;
+  });
+
+  const spotX = xOf(c.spot);
+  const spotLine = `
+    <line x1="${spotX.toFixed(1)}" y1="${topPad - 14}" x2="${spotX.toFixed(1)}" y2="${H - botPad + 2}" stroke="var(--red)" stroke-width="2.2" stroke-dasharray="5,4"/>
+    <rect x="${(spotX - 54).toFixed(1)}" y="6" width="108" height="21" rx="6" fill="var(--red)"/>
+    <text x="${spotX.toFixed(1)}" y="20.5" text-anchor="middle" font-size="11.2" font-weight="700" fill="#ffffff">现价 $${c.spot.toFixed(2)}</text>
+  `;
+
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${c.ticker} 七锚估值足球场图">${gridLines}${rows}${spotLine}</svg>`;
+}
+
+function renderCase(tk) {
+  currentTicker = tk;
+  const c = CASES[tk];
+  document.querySelectorAll("#caseTabs .case-btn").forEach(b => b.classList.toggle("active", b.dataset.ticker === tk));
+  document.querySelectorAll("#compareTbody tr").forEach(tr => tr.classList.toggle("selected", tr.dataset.ticker === tk));
+
+  const gradeCls = c.grade === "A" ? "ok" : (c.grade === "B" ? "info" : "warn");
+  document.getElementById("caseHeader").innerHTML = `
+    <div>
+      <strong style="font-size:1.12rem;">${c.ticker} · ${c.name}</strong>
+      <span class="pill" style="margin-left:6px;">${c.zhType}</span>
+      <div style="font-size:0.82rem;color:var(--muted);margin-top:3px;">
+        报告期末：<code>${c.period}</code> · 披露日：<code>${c.filing}</code> · 现价截至：<code>${c.spotDate}</code> · 同行：<code>${c.peers.join(", ")}</code>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+      <span class="pill ${gradeCls}">最终质地 ${c.finalQ.toFixed(2)} (${c.grade} 级)</span>
+      <span class="pill info">全锚中枢 $${c.median.toFixed(2)} (${fmtPct(c.vsMed)})</span>
+      <span class="pill warn">${c.regimeZh}</span>
+    </div>
+  `;
+
+  document.getElementById("caseSvgWrap").innerHTML = renderFootballFieldSvg(c);
+
+  const dimsHtml = c.dims.map(d => {
+    const cls = d.raw >= 85 ? "high" : (d.raw >= 65 ? "mid" : "low");
+    return `
+      <div class="dim-row">
+        <div class="dim-top">
+          <span>${d.label}（权重 ${d.weight}%）</span>
+          <span><strong>${d.raw.toFixed(1)}</strong> / 100 → 加权 <strong>${d.weighted.toFixed(2)}</strong></span>
+        </div>
+        <div class="bar-track"><div class="bar-fill ${cls}" style="width:${Math.min(100, Math.max(2, d.raw))}%"></div></div>
+      </div>
+    `;
+  }).join("");
+  document.getElementById("caseDims").innerHTML = dimsHtml +
+    `<div style="font-size:0.82rem;color:var(--muted);margin-top:6px;">
+      F-Score：<strong>${c.fScore}/9</strong> · M-Score：<strong>${c.mScore}</strong>（${c.mRisk}）· Z''：<strong>${c.zScore}</strong>（${c.zZone}）
+    </div>`;
+
+  const penTotal = c.penalties.reduce((s, p) => s + p.value, 0);
+  document.getElementById("casePenalties").innerHTML =
+    `<strong>透明扣分明细：</strong><code>${c.rawQ.toFixed(2)} ${penTotal < 0 ? "− " + Math.abs(penTotal) : ""} = ${c.finalQ.toFixed(2)}</code>` +
+    `<ul style="margin:6px 0 0;padding-left:18px;">` +
+    c.penalties.map(p => `<li><strong>${p.label}（${p.value} 分）</strong>：${p.note}</li>`).join("") +
+    `</ul>`;
+
+  const vCls = c.verdictLevel === "sufficient" ? "ok" : "warn";
+  document.getElementById("caseApp").innerHTML =
+    `<span class="pill ${vCls}" style="margin-bottom:8px;">${c.verdictTitle}</span>` +
+    (c.missing.length
+      ? `<p style="font-size:0.86rem;margin:6px 0 0;"><strong>提醒补齐：</strong>${c.missing.join("；")}</p>`
+      : `<p style="font-size:0.86rem;margin:6px 0 0;">常规 4+3 锚完整覆盖，可直接用上方三步读图法结合质地评分下判断。</p>`);
+
+  const ce = c.capEff;
+  document.getElementById("caseCapEff").innerHTML = `
+    <strong>锚 7 资本效率与真实股东回报：</strong>
+    <div style="margin-top:5px;line-height:1.6;">
+      • ROIC <strong>${ce.roic.toFixed(1)}%</strong> − WACC <strong>${ce.wacc.toFixed(1)}%</strong> = 价差 <strong>+${ce.spread.toFixed(1)}pp</strong><br />
+      • 扣 SBC 自由现金流收益率：<strong>${ce.fcfY.toFixed(2)}%</strong><br />
+      • 股息 <code>${ce.div.toFixed(2)}%</code> + 回购 <code>${ce.bb.toFixed(2)}%</code> − SBC 稀释 <code>${ce.sbc.toFixed(2)}%</code> = <strong>净股东回报率 ${ce.net >= 0 ? "+" : "−"}${Math.abs(ce.net).toFixed(2)}%</strong>
+    </div>
+  `;
+
+  document.getElementById("casePlaybook").innerHTML = `
+    <h4>🧭 实战判断：如果我要看 ${c.ticker}，我会怎么读这张图？</h4>
+    <ol>${c.playbook.map(step => `<li>${step}</li>`).join("")}</ol>
+  `;
+}
+
+function renderCompareTable() {
+  const tbody = document.getElementById("compareTbody");
+  const notes = {
+    AAPL: "好公司但现价偏高，不盲目追高",
+    NVDA: "先屏蔽历史分位失真，盯下游客户开支",
+    MSFT: "切维持 CapEx + 补 SOTP 再做判断",
+    AVGO: "预期合理，但重点盯回购抵消稀释与回款"
+  };
+  tbody.innerHTML = Object.values(CASES).map(c => `
+    <tr class="clickable ${c.ticker === currentTicker ? "selected" : ""}" data-ticker="${c.ticker}">
+      <td><strong>${c.ticker}</strong></td>
+      <td>${c.zhType}</td>
+      <td class="num">$${c.spot.toFixed(2)}</td>
+      <td class="num">${c.rawQ.toFixed(1)} → <strong>${c.finalQ.toFixed(1)}</strong> (${c.grade})</td>
+      <td class="num">${c.fScore}/9</td>
+      <td class="num">$${c.median.toFixed(2)}</td>
+      <td class="num"><strong>${fmtPct(c.vsMed)}</strong></td>
+      <td>${notes[c.ticker]}</td>
+    </tr>
+  `).join("");
+  tbody.querySelectorAll("tr").forEach(tr => {
+    tr.addEventListener("click", () => {
+      renderCase(tr.dataset.ticker);
+      document.getElementById("ch4").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+}
+
+document.querySelectorAll("#caseTabs .case-btn").forEach(btn => {
+  btn.addEventListener("click", () => renderCase(btn.dataset.ticker));
+});
+renderCompareTable();
+renderCase("AAPL");
+
+// ---------------------------------------------------------------------------
+// Interactive Refresh Decision Helper (pure user perspective)
+// ---------------------------------------------------------------------------
+const SCENARIOS = [
+  {
+    id: "spot",
+    label: "盘中/收盘后，只想看最新股价离各锚点有多远",
+    btn: "⚡ 仅刷现价",
+    costTag: "秒出结果 · 不重跑财报底稿",
+    isRecompute: false,
+    detail: "直接复用已有财报底稿，只更新最新股价，并在本地瞬间重算偏离度、自由现金流收益率和锚 7 价格带。"
+  },
+  {
+    id: "market",
+    label: "想更新同行倍数或华尔街最新目标价",
+    btn: "📊 刷同行/预期",
+    costTag: "快速 · 不重跑财报底稿",
+    isRecompute: false,
+    detail: "重新拉取同行估值快照（锚 5）与最新一致预期（锚 6）；其余财报数据继续复用已有底稿。"
+  },
+  {
+    id: "yield",
+    label: "只改了「锚7目标回报(%)」想试不同要求回报",
+    btn: "查询分析（或 ⚡ 仅刷现价）",
+    costTag: "瞬间完成 · 不重跑财报底稿",
+    isRecompute: false,
+    detail: "锚 7 的目标回报带在本地直接用「每股真实自由现金流 ÷ 目标回报率」换算，想试 6%、8%、10% 可以随便切换秒看结果。"
+  },
+  {
+    id: "params",
+    label: "改了 SBC、CapEx、终值法或「全局 WACC(%)」",
+    btn: "查询分析",
+    costTag: "首次新组合需重算估值，切回原参数秒开",
+    isRecompute: true,
+    detail: "每组参数的结果会分开保存，不会覆盖默认基准。随时改回默认设置就能立刻看回原本的结果。"
+  },
+  {
+    id: "new_q",
+    label: "公司刚发完新季报，想立刻看到更新后的底稿",
+    btn: "🔄 重跑 Apify",
+    costTag: "全量重算财报底稿（耗时稍长）",
+    isRecompute: true,
+    detail: "平时系统也会自动检查 SEC 有没有新财报；只有在财报刚落地想马上刷新时，才需要手动点这个橙色按钮。"
+  },
+  {
+    id: "eco",
+    label: "想看本标的、上游供应商与竞品最近消息",
+    btn: "Tab 5 → 🔄 手动同步当前标的",
+    costTag: "增量去重 · 不重跑财报底稿",
+    isRecompute: false,
+    detail: "只抓取新出现的资讯和近 45 天财报摘要（英文标题自动转中文）；你标星（⭐）的内容永久保留，手动删掉（🗑）的条目不会复活。"
+  }
+];
+
+const scGrid = document.getElementById("scenarioGrid");
+const scRes = document.getElementById("scenarioResult");
+function selectScenario(id) {
+  const s = SCENARIOS.find(x => x.id === id) || SCENARIOS[0];
+  scGrid.querySelectorAll(".sc-btn").forEach(b => b.classList.toggle("active", b.dataset.id === s.id));
+  scRes.className = "sc-result" + (s.isRecompute ? " recompute" : "");
+  scRes.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+      <span style="font-weight:800;font-size:1rem;">推荐操作：<code>${s.btn}</code></span>
+      <span class="pill ${s.isRecompute ? "warn" : "ok"}">${s.costTag}</span>
+    </div>
+    <p style="margin:0;font-size:0.9rem;">${s.detail}</p>
+  `;
+}
+scGrid.innerHTML = SCENARIOS.map(s => `<button class="sc-btn" data-id="${s.id}" type="button">${s.label}</button>`).join("");
+scGrid.querySelectorAll(".sc-btn").forEach(b => b.addEventListener("click", () => selectScenario(b.dataset.id)));
+selectScenario("spot");
+
+// ---------------------------------------------------------------------------
+// FAQ (Investor & Web-usage focused)
+// ---------------------------------------------------------------------------
+const FAQS = [
+  ["改了「全局 WACC(%)」以后，原来的默认估值会被覆盖掉吗？", "不会。工作台会把不同参数组合的结果分开保存，你随时把「全局 WACC(%)」清空、恢复「自动」并点「查询分析」，就能立刻看回原本的基准结果。"],
+  ["为什么改「锚7目标回报(%)」秒出结果，而改「全局 WACC(%)」第一次要等一会儿？", "因为「锚7目标回报(%)」只改变最后一步「每股真实自由现金流 ÷ 目标回报率」的本地除法；而「全局 WACC(%)」会从头改变锚 1 反向求解、锚 2 现金流折现和锚 3 盈利能力价值，所以首次输入新数值时需要重算一遍估值模型。"],
+  ["如果我不知道「全局 WACC(%)」该填多少，怎么办？", "<strong>直接留空（显示“自动”）就是最佳选择。</strong>只有当你想做“苛刻压力测试”（比如统一按 <code>10%</code> 或 <code>12%</code> 折现看看值多少钱），或者想把两家不同公司拉到同一把尺子上比较时，才需要手动填。"],
+  ["为什么「锚 2 扣 SBC DCF」常常比现价低很多？是软件算错了吗？", "通常不是算错，而是三个现实原因叠加：① 默认保守模型扣减了 SBC 并且不给难以量化的远期期权加价；② 处在扩产高峰期的巨头总 CapEx 很高，短期自由现金流被压薄；③ 市场对龙头股计入了更高成长溢价。建议配合<strong>「维持 CapEx」口径、锚 4 历史分位和 SOTP</strong>一起看。"],
+  ["为什么有的股票锚 5（横向同行可比）显示缺失或不够贴切？", "如果显示缺失，可点顶栏<strong>「📊 刷同行/预期」</strong>补拉；如果觉得默认同行不太像（比如商业模式变了），可以在 Tab 2 的同行输入框里直接填 3–5 家更贴切的股票代码（逗号分隔），点<strong>「保存同行并重算」</strong>立刻刷新。"],
+  ["为什么强周期股（半导体、存储、能源等）不能靠锚 4 历史分位判断便宜？", "强周期股常见「<strong>低谷市盈率极高、顶峰市盈率极低</strong>」的反直觉陷阱。高景气时盈利突然放大，拿过去 5 年估值倍数一乘就会得出离谱高价。看到右侧诊断提示强周期时，应把权重交给<strong>锚 6 前瞻预期</strong>和 Tab 5 的上下游需求信号。"],
+  ["为什么英伟达（NVDA）这类龙头，Beneish M-Score 也会亮警示灯？", "M-Score 公式里含「营收增速」项，超高速扩张或大并购公司很容易被动越过 <code>−1.78</code> 阈值。工作台不会黑盒一刀切封顶，而是结合 3 年现金流转化率明文展示是否降级扣分（如 NVDA 降级为 <code>−10 分</code>），提醒你人工核查回款。"],
+  ["为什么银行、保险或 REITs 没有显示五维质地总分？", "传统工业/科技股的存货、自由现金流与 ROIC 逻辑不适用于金融和收租地产。工作台会自动识别行业，把银行/保险切到<strong>剩余收益模型（RI）</strong>、把 REITs 切到<strong>营运资金（FFO）折现</strong>，避免拿错尺子硬打分。"],
+  ["在生态雷达里删掉的新闻，下次同步会不会又出现？", "不会。手动点 <strong>🗑</strong> 会做隐藏标记，下次同步不会再把同一条抓回来。反过来，点 <strong>⭐</strong> 标为重点的内容会永久置顶保留，生成 AI 提示词时也会优先纳入。"],
+  ["为什么财报明细表里有些第四季度标了 [推算Q4]？", "美国本土公司通常只单独交 Q1/Q2/Q3 三份季报和一份年报，不单独交 Q4 季报，因此第四季度由「全年 − 前三季」推算得出。标注 <code>[推算Q4]</code> 是提醒你留意年末可能的审计调整。"]
+];
+const faqWrap = document.getElementById("faqList");
+faqWrap.innerHTML = FAQS.map(([q, a]) => `<details class="faq"><summary>${q}</summary><div class="faq-body">${a}</div></details>`).join("");
+document.getElementById("faqOpenAll").addEventListener("click", () => faqWrap.querySelectorAll("details").forEach(d => d.open = true));
+document.getElementById("faqCloseAll").addEventListener("click", () => faqWrap.querySelectorAll("details").forEach(d => d.open = false));
+
+// ---------------------------------------------------------------------------
+// Searchable Glossary (controls, anchors, indicators, signals)
+// ---------------------------------------------------------------------------
+const GLOSSARY = [
+  ["全局 WACC(%)", "参数控件", "留空为自动；填 4–25（%）后会同时覆盖锚 1、2、3 的折现率以及锚 7 的 ROIC−WACC 价差。填得越高，估值越保守。"],
+  ["锚7目标回报(%)", "参数控件", "留空为 Rf+2%；填 1.5–20（%）后按你要求的自由现金流回报率直接反推锚 7 合理价格带（≈ WACC − g），本地瞬间重算。"],
+  ["Rf（无风险利率）", "估值概念", "美股估值通常取 10 年期美国国债收益率（读不到实时值时兜底 4.25%），是所有资产定价的回报地板线。"],
+  ["SBC 口径", "参数控件", "默认「扣减 SBC」（真实所有者盈余，更保守）；切「忽略 SBC」可对照券商标准 FCF 估值差距。"],
+  ["CapEx 口径", "参数控件", "默认「总 CapEx」；AI 基建扩产高峰期可切「维持 CapEx min(CapEx, D&A)」看稳态现金流。"],
+  ["终值法", "参数控件", "永续增长 Gordon（适合成熟稳健股）vs 退出倍数 Exit EV/FCF（更贴近 10 年后交易退出视角）。"],
+  ["⚡ 仅刷现价", "顶栏按钮", "只刷新最新股价并在本地重算偏离度与收益率，不重跑财报底稿。"],
+  ["📊 刷同行/预期", "顶栏按钮", "刷新同行倍数（锚 5）与华尔街目标价/前瞻市盈率（锚 6），不重跑财报底稿。"],
+  ["🔄 重跑 Apify", "顶栏按钮", "跳过本地财报底稿缓存强制重算，仅在公司刚发完新季报/年报时使用。"],
+  ["🔍 审计溯源", "顶栏按钮", "打开右侧抽屉核查数据来源、截止日期、计算公式与原始财报标签。"],
+  ["Reverse DCF", "锚 1", "反向现金流折现：不猜股价，用今天股价反推市场正在赌未来 5 年多高的自由现金流增速。"],
+  ["EPV", "锚 3", "盈利能力价值：假设未来完全零增长时，仅靠现有盈利能力兜底值多少钱。"],
+  ["ROIC − WACC", "锚 7", "投入资本回报率减去资本成本。价差为正，说明公司新增投资在帮股东创造超额价值。"],
+  ["SOTP", "补充模型", "分部加总估值：在 Tab 2 手工拆分多业务巨头各分部倍数加总，扣除净债务后叠加到足球场图。"],
+  ["Piotroski F-Score", "排雷指标", "9 项健康信号灯（盈利、杠杆、流动性与经营效率），越高说明基本面边际改善越多。"],
+  ["Beneish M-Score", "排雷指标", "盈余操纵预警指标，大于 −1.78 需重点核查；高成长与大并购公司易偏高，需结合现金流复核。"],
+  ["Altman Z''-Score", "排雷指标", "账面净资产口径破产风险区间（安全区 / 灰色区 / 困境区）。"],
+  ["8-K Item 2.02", "SEC 文件", "美国本土公司发布最新季度/年度业绩新闻稿（Ex.99.1）的标准公告。"],
+  ["8-K Item 4.02", "SEC 文件", "重大财报重述红线（Big R），声明既往财报不可再信赖。"],
+  ["Little r / 10-K/A", "SEC 文件", "Little r 是常规比较口径重分类；10-K/A、10-Q/A 是正式更正申报文件。"],
+  ["20-F / 6-K", "SEC 文件", "在美上市外国公司（如台积电 TSM、ASML）提交的年报与临时公告。"],
+  ["[推算Q4]", "财报标识", "由全年年报减去前三季季报推算出的第四季度单季数值，留意年末审计调整。"],
+  ["⭐ 重点 / 🗑 删除", "生态雷达", "标星重点永久置顶保留且优先喂给 AI；删除项以后同步不会复活。"]
+];
+const gGrid = document.getElementById("glossaryGrid");
+function renderGlossary(q) {
+  const kw = (q || "").trim().toLowerCase();
+  const list = GLOSSARY.filter(([t, c, d]) => !kw || (t + c + d).toLowerCase().includes(kw));
+  gGrid.innerHTML = list.length
+    ? list.map(([t, c, d]) => `<div class="g-item"><div class="g-head"><span class="g-term">${t}</span><span class="g-cat">${c}</span></div><div class="g-desc">${d}</div></div>`).join("")
+    : `<div class="g-item" style="grid-column:1/-1;color:var(--muted);">没有找到匹配 “${kw.replace(/</g, "&lt;")}” 的词条。</div>`;
+}
+document.getElementById("glossarySearch").addEventListener("input", (e) => renderGlossary(e.target.value));
+renderGlossary("");
+
+// ---------------------------------------------------------------------------
+// Accessible Quiz (100% investor usage & judgment focused)
+// ---------------------------------------------------------------------------
+const QUIZ = [
+  {
+    q: "1. 看七锚足球场图时，竖直红色虚线（现价）跑到了几乎所有「主参考」色条的最右边，这通常说明什么？",
+    opts: ["A. 市场肯定看错了，马上无脑做空", "B. 当前股价已计入很高的乐观预期，安全边际偏薄，需要仔细核查锚 1 隐含增速是不是高得离谱", "C. 说明这家公司财务造假了", "D. 说明应该把所有参数都改成零"],
+    ans: 1,
+    exp: "正确答案 B！红线在最右边说明市场打入了较高溢价，既要承认可能是顶级好公司，也要警惕增速一旦不及预期带来的回调风险。"
+  },
+  {
+    q: "2. 担心未来高利率，想做一次保守压力测试，手动把「全局 WACC(%)」从自动调高到 12，会发生什么？",
+    opts: ["A. 锚 2 DCF 和锚 3 EPV 的估值结果会变低，而且原来的默认结果不会被覆盖", "B. 估值结果会翻倍上涨", "C. 只会改变网页主题颜色", "D. 默认缓存会被永久删除"],
+    ans: 0,
+    exp: "正确答案 A！WACC 越高折现越狠，内在价值越低；且不同参数的结果分开保存，随时清空恢复自动即可。"
+  },
+  {
+    q: "3. 如果你要求买股票至少要有 8% 的自由现金流回报才肯出手，应该怎么用第二排参数？",
+    opts: ["A. 把全局 WACC 填成 0.08", "B. 把「锚7目标回报(%)」填成 8，秒看按 8% 中枢反推出的合理价格带", "C. 点「重跑 Apify」", "D. 在 Tab 3 自己用计算器按"],
+    ans: 1,
+    exp: "正确答案 B！两个输入框都以 % 为单位（填 8 即 8%）。改完「锚7目标回报(%)」本地瞬间重算，不触发财报底稿重跑。"
+  },
+  {
+    q: "4. 微软、亚马逊这类正在猛建 AI 数据中心的巨头，为什么建议对比切换「维持 CapEx」并补录 SOTP？",
+    opts: ["A. 因为软件公司不交税", "B. 因为扩产高峰期总 CapEx 飙升会压低当年自由现金流，且多业务利润率差异大，分开看更接近稳态", "C. 因为维持 CapEx 永远比总 CapEx 低", "D. 因为它们没有股票期权"],
+    ans: 1,
+    exp: "正确答案 B！先分清“现金流薄”是因为生意变差还是因为主动砸钱扩产，再把云/电商/广告拆开估值，结论才靠谱。"
+  },
+  {
+    q: "5. 刚查到英伟达（NVDA）的足球场图，发现锚 4 历史分位（$427.59）远高于现价，但旁边标着 [谨慎]，应该怎么对待它？",
+    opts: ["A. 立刻重仓，因为看起来便宜了 200%", "B. 先屏蔽这个失真的周期参考锚，重点提高锚 6 前瞻预期和 Tab 5 下游大客户资本开支的权重", "C. 删除整个观察池", "D. 只看原始分 95.07 不看排雷扣分"],
+    ans: 1,
+    exp: "正确答案 B！三步读图法的第二步就是过滤 [谨慎] 尺子，周期股高盈利年份的历史分位极易制造“很便宜”的幻觉。"
+  },
+  {
+    q: "6. 平时收盘后只想看看观察池里 AAPL 涨跌后离各锚点还有多远，应该点哪个按钮？",
+    opts: ["A. 🔄 重跑 Apify", "B. ⚡ 仅刷现价", "C. 先点 Tab 5 同步生态雷达", "D. 先点 Tab 6 写一段新 Prompt"],
+    ans: 1,
+    exp: "正确答案 B！「⚡ 仅刷现价」只更新最新股价并本地重算偏离度与收益率，最快最省；只有刚发新财报时才点「重跑 Apify」。"
+  }
+];
+
+let quizState = {};
+function renderQuiz() {
+  const wrap = document.getElementById("quizWrap");
+  wrap.innerHTML = QUIZ.map((item, idx) => `
+    <div class="q-card" data-idx="${idx}">
+      <div class="q-title">${item.q}</div>
+      <div class="q-opts">
+        ${item.opts.map((opt, oi) => `<button class="q-opt" data-q="${idx}" data-o="${oi}" type="button">${opt}</button>`).join("")}
+      </div>
+      <div class="q-exp" id="qexp-${idx}">${item.exp}</div>
+    </div>
+  `).join("");
+  wrap.querySelectorAll(".q-opt").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const qi = Number(btn.dataset.q), oi = Number(btn.dataset.o);
+      if (quizState[qi] !== undefined) return;
+      quizState[qi] = (oi === QUIZ[qi].ans);
+      const card = wrap.querySelector(`.q-card[data-idx="${qi}"]`);
+      card.querySelectorAll(".q-opt").forEach((b, bi) => {
+        b.disabled = true;
+        if (bi === QUIZ[qi].ans) {
+          b.classList.add("correct");
+          b.textContent = "✓ " + b.textContent;
+        } else if (bi === oi) {
+          b.classList.add("wrong");
+          b.textContent = "✗ " + b.textContent;
+        }
+      });
+      document.getElementById(`qexp-${qi}`).classList.add("show");
+      document.getElementById("qScore").textContent = Object.values(quizState).filter(Boolean).length;
+    });
+  });
+  document.getElementById("qScore").textContent = "0";
+}
+document.getElementById("qReset").addEventListener("click", () => { quizState = {}; renderQuiz(); });
+renderQuiz();
+</script>
+</body>
+</html>
