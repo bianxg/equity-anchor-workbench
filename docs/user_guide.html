@@ -1178,7 +1178,7 @@
       <div class="step-card">
         <span class="step-num">第 3 步</span>
         <h4>把“分歧原因”问清楚</h4>
-        <p>如果 <strong>锚 6（分析师）远高于锚 2（DCF）</strong>，说明市场在买“未来高增长/扩产后回本”，而不是“当下现金流”。此时去看右侧<strong>适用场景诊断</strong>，再决定是调参数还是补 SOTP。</p>
+        <p>如果 <strong>锚 6（分析师）远高于锚 2（DCF）</strong>，说明市场在买“未来高增长/扩产后回本”，而不是“当下现金流”。图底部的浅灰虚框<strong>「52 周交易区间」</strong>仅作股价位置参考，不计入七锚中枢；此时去看右侧<strong>适用场景诊断</strong>，再决定是调参数还是补 SOTP。</p>
       </div>
     </div>
 
@@ -1235,6 +1235,79 @@
       </table>
     </div>
 
+    <h3>看见红色标签「预期与多锚极度分歧」就该跑吗？（过去 5 年回测参考）</h3>
+    <div class="card">
+      <p style="margin-bottom:10px;">
+        上面 <code>AAPL</code>、<code>NVDA</code>、<code>MSFT</code> 三家都被标成了红色的 <code>EXTREME_EXPECTATIONS_DIVERGENCE</code>（预期与多锚极度分歧）。
+        但<strong>不要把它直接当成“看空/必跌信号”</strong>——它实际混杂了 3 种完全不同的触发原因（按源码优先级，先排除「低于零增长底线」）：
+        ① <strong>预期差 ≥ 12 个百分点</strong>（股价隐含的未来 5 年自由现金流增速比过去 3 年历史增速高出 12 pp 以上）；
+        ② <strong>三锚离散度 <code>CV ≥ 0.65</code></strong>（变异系数，衡量前瞻现金流折现、零增长底线、历史中枢三把尺子彼此打架的程度）；
+        ③ <strong>求解触边界（<code>−30%</code> / <code>+60%</code>）</strong>（反向折现算出来的隐含增速顶到搜索上下限，常见于周期低谷或现金流暂时塌陷）。
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>触发分组（2020-12 ~ 2025-12，28 只有效成分股 / 490 季报点）</th>
+              <th class="num">样本数</th>
+              <th class="num">1 年胜率 vs SPY</th>
+              <th class="num">超额均值 / 中位 (vs SPY)</th>
+              <th class="num">1 年胜率 vs QQQ</th>
+              <th class="num">超额均值 / 中位 (vs QQQ)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>全部「预期与多锚极度分歧」</strong></td>
+              <td class="num">252</td>
+              <td class="num">52.4%</td>
+              <td class="num">+15.34% / +2.75%</td>
+              <td class="num">50.8%</td>
+              <td class="num">+12.28% / +0.16%</td>
+            </tr>
+            <tr>
+              <td>非极度分歧（其余所有状态）</td>
+              <td class="num">238</td>
+              <td class="num">47.9%</td>
+              <td class="num">+2.35% / −2.08%</td>
+              <td class="num">45.4%</td>
+              <td class="num">−0.02% / −1.96%</td>
+            </tr>
+            <tr>
+              <td><strong>仅预期差 ≥ 12 pp</strong>（<code>CV &lt; 0.65</code> 且未触边）</td>
+              <td class="num">109</td>
+              <td class="num" style="color:var(--red);font-weight:700;">46.8%</td>
+              <td class="num">+11.51% / <span style="color:var(--red);font-weight:700;">−1.79%</span></td>
+              <td class="num" style="color:var(--red);font-weight:700;">44.0%</td>
+              <td class="num">+7.32% / <span style="color:var(--red);font-weight:700;">−5.09%</span></td>
+            </tr>
+            <tr>
+              <td><strong>仅三锚分歧 <code>CV ≥ 0.65</code></strong>（预期差 &lt; 12 pp 且未触边）</td>
+              <td class="num">91</td>
+              <td class="num" style="color:var(--green);font-weight:700;">57.1%</td>
+              <td class="num">+10.52% / <span style="color:var(--green);font-weight:700;">+5.07%</span></td>
+              <td class="num" style="color:var(--green);font-weight:700;">58.2%</td>
+              <td class="num">+9.25% / <span style="color:var(--green);font-weight:700;">+6.84%</span></td>
+            </tr>
+            <tr>
+              <td><strong>求解触边界（<code>+60%</code> 上限）</strong></td>
+              <td class="num">13</td>
+              <td class="num" style="color:var(--green);font-weight:700;">69.2%</td>
+              <td class="num">+69.05% / +15.85%</td>
+              <td class="num" style="color:var(--green);font-weight:700;">69.2%</td>
+              <td class="num">+64.45% / +17.19%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout warn" style="margin:12px 0 0;">
+        <strong>实操怎么用？先悬停看「为什么触发」再下判断：</strong><br />
+        • <strong>真正要警惕的是「仅预期差 ≥ 12 pp」</strong>：整体中位数跑输 SPY（<code>−1.79%</code>）和 QQQ（<code>−5.09%</code>）；在<strong>软件云板块</strong>（胜率仅 <code>33.3%</code>、中位 <code>−11.69%</code>）、<strong>2021 加息杀估值前夜</strong>（胜率仅 <code>13.3%</code>）以及 <strong>2024 高位震荡期</strong>（胜率 <code>40.4%</code>）确实起到了有效的风险提示作用。<br />
+        • <strong>半导体 / 强周期龙头别被「<code>CV ≥ 0.65</code> 或触边界」吓跑</strong>：总均值之所以被大幅拉高（<code>+15.34%</code>），主要是 <code>MU</code>、<code>NVDA</code>、<code>AMD</code> 等在自由现金流低谷期或爆发前夜被误判成“预期极端过高”，反转后大幅跑赢大盘。<br />
+        <small style="color:var(--muted);">注：基于 SEC EDGAR 官方 XBRL 财报与 Yahoo 复权行情的零前视偏差回测（每次财报披露次日入场、持有 252 个交易日）；样本存在当前成分股幸存者偏差，不含银行/保险/REITs，且剔除了部分缺少常规营业利润或资本开支标签的标的（如 <code>LLY</code>、<code>NKE</code>）。仅供解读参考，不构成投资建议。</small>
+      </div>
+    </div>
+
     <div class="callout note">
       <strong>💡 趣味冷知识：三大经典排雷模型从哪来？</strong><br />
       • <strong>Piotroski F-Score（9 项信号灯）</strong>：由芝加哥大学教授 Joseph Piotroski 在 2000 年论文 <em>Value Investing: The Use of Historical Financial Statement Information to Separate Winners from Losers</em> 中提出，用来衡量盈利、杠杆与经营效率的边际改善。<br />
@@ -1283,14 +1356,16 @@
           如果未来利率变高、增速变慢，内在价值会跌多少？多业务巨头拆开来算到底值多少钱？同行选得对不对？
         </div>
         <div class="trio-box look">
-          <strong class="trio-label">② 重点盯哪 3 处</strong>
-          1) <strong>双 5×5 敏感性热力图</strong>（WACC × 永续增速 / 退出倍数）；<br />
-          2) <strong>SBC 估值折价</strong>（扣不扣股权激励差多少）；<br />
-          3) <strong>锚 5 同行列表</strong>里有没有混进商业模式完全不同的公司。
+          <strong class="trio-label">② 重点盯哪 4 处</strong>
+          1) <strong>双 5×5 敏感性热力图</strong>（WACC × 永续增速 / 退出倍数）及<strong>SBC 估值折价</strong>（银行/券商股在锚 2 中还会额外对照<strong>合理市净率 vs 实际市净率</strong>）；<br />
+          2) <strong>锚 5 同行列表 + 估值-增速回归散点图</strong>（虚线以下代表相对增速更便宜；增速带 <code>*</code> 表示真正的前瞻 <code>+1Y</code> 一致预期）；<br />
+          3) <strong>锚 6 预期修正与仓位情绪卡片</strong>（近 30/90 天 EPS 修正、上下修分析师家数、近 4 月评级堆叠图、空头占比与近 6 月内部人净变动，零新增 Key 自动拉取）；<br />
+          4) <strong>股本口径校验提示</strong>（若顶部提示全类别股本 <code>impliedSharesOutstanding</code> 与 SEC 稀释股数相差超 5%，优先核查 <code>GOOGL</code>/<code>META</code> 类多类别股或 ADR 比例）。
         </div>
         <div class="trio-box act">
           <strong class="trio-label">③ 看完怎么下判断</strong>
           • 同行不贴切 → 直接在输入框改成更准的 3–5 家点「保存同行并重算」；<br />
+          • 预期上修 + 位于散点回归线下方 → 关注是否被相对低估；反之若EPS连续下修且空头激增，先保持谨慎；<br />
           • 多业务巨头 → 点「+ 新增分部」录入 SOTP，保存后自动叠加到足球场图。
         </div>
       </div>

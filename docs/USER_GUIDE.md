@@ -41,13 +41,16 @@ A single valuation method always has blind spots. The Football Field plots up to
 | Anchor | What It Measures | Best Used For | Key Blind Spot |
 | :--- | :--- | :--- | :--- |
 | **1. Market-Implied Expectations** | Reverse DCF / Implied ROE / Implied FFO CAGR priced in today | Checking whether market optimism is realistic vs. history | Sensitive to starting base FCF in cyclical peaks/troughs |
-| **2. Intrinsic Model** | SBC-deducted True Owner Earnings DCF (or RI for banks, FFO DCF for REITs) | Mature compounders with steady cash conversion | Sensitive to WACC & terminal assumptions (always inspect the dual 5×5 heatmaps) |
+| **2. Intrinsic Model** | SBC-deducted True Owner Earnings DCF (or RI for banks, FFO DCF for REITs; financials show `Justified P/B vs Actual P/B`) | Mature compounders with steady cash conversion | Sensitive to WACC & terminal assumptions (always inspect the dual 5×5 heatmaps) |
 | **3. Zero-Growth & Asset Floor** | Greenwald EPV / BVPS / TBVPS / NCAV | Downside protection & value floor | Ignores high-ROIC reinvestment runway |
 | **4. 5Y Historical Range** | Zero-lookahead P25 / Median / P75 multiples aligned to filing dates | Mean-reverting businesses | Misleading after structural regime shifts |
-| **5. Peer Comps** | Sector-routed multiples (`Forward P/E`, `EV/EBITDA`, `EV/Sales`, `P/B`) | Relative valuation sanity check (editable peer list) | Blind to sector-wide bubbles (when every peer is expensive) |
-| **6. Forward Consensus** | Analyst target range & forward multiples | Gauging near-term sell-side expectations | Consensus tends to lag inflection points |
+| **5. Peer Comps** | Sector-routed multiples (`Forward P/E`, `EV/EBITDA`, `EV/Sales`, `P/B`) + **Forward P/E vs. Revenue Growth OLS scatter** | Relative valuation sanity check (editable peer list; points below the fit line are cheaper relative to growth) | Blind to sector-wide bubbles (when every peer is expensive) |
+| **6. Forward Consensus** | Analyst target range, true `+1Y` consensus growth, & **Revisions / Positioning** card (30D/90D EPS revisions, 4-month rating trend, short interest, 6M insider net) | Gauging near-term sell-side expectations & momentum | Consensus tends to lag inflection points |
 | **7. Capital Efficiency & Yield** | `ROIC − WACC` spread & net shareholder yield (`Div + Buyback − SBC`) | Checking true cash return to owners | Understates early-stage reinvestors |
 | **SOTP (Optional)** | User-built sum-of-the-parts minus net debt | Multi-segment conglomerates (`AMZN`, `GOOGL`, `META`, `TSLA`, etc.) | Requires manual segment assumptions |
+| **52-Week Range (Ref Bar)** | Dashed gray reference bar at the bottom of the Football Field | Checking where spot sits in its trailing 1Y trading range | **Market price reference only**—strictly excluded from anchor median calculations |
+
+> **Data Integrity Guard (`impliedSharesOutstanding`):** When fetching live consensus data, the workbench cross-checks Yahoo's multi-class share count (`impliedSharesOutstanding`) against SEC diluted shares. If they diverge by more than **5%** (common on dual-class names like `GOOGL`/`META` or ADR conversions), a warning banner prompts you to verify the share count.
 
 ### Reading the Right-Hand Applicability Matrix
 The **Applicability Advisor** grades each anchor as **Primary**, **Secondary**, **Caution**, or **N/A** and raises explicit alerts for:
@@ -60,6 +63,25 @@ The **Applicability Advisor** grades each anchor as **Primary**, **Secondary**, 
 - **SBC Treatment:** Defaults to *Deduct SBC (True Owner Earnings)*—treating stock-based compensation as a real economic expense. Switch to *Ignore SBC* to compare against Wall Street standard FCF.
 - **CapEx Basis:** Switch between *Total CapEx (conservative)* and *Maintenance CapEx `min(CapEx, D&A)`* for heavy-CapEx AI/cloud builders.
 - **Global WACC / Terminal Method / Anchor 7 Target Yield:** Override defaults at any time; L1 cache isolates custom parameter combinations by `params_hash` so default cache stays clean.
+
+### Interpreting the `EXTREME_EXPECTATIONS_DIVERGENCE` Badge (5-Year Empirical Reference)
+Do **not** treat the red `EXTREME_EXPECTATIONS_DIVERGENCE` badge as an automatic sell/underperform signal. The badge can be triggered by **three very different conditions** (evaluated after `PRICED_BELOW_FLOOR` takes precedence):
+1. **Expectations Gap ≥ 12.0 pp** (market-implied 5Y FCF CAGR exceeds historical 3Y CAGR by ≥ 12 percentage points);
+2. **High Anchor Dispersion (`CV ≥ 0.65`)** (the three core anchors disagree sharply);
+3. **Solver Censored (`−30%` / `+60%`)** (reverse DCF hits its search bound, often due to temporarily depressed FCF).
+
+A zero-lookahead 5-year point-in-time backtest (2020-12 to 2025-12, 28 valid S&P 500 / Nasdaq-100 non-financial constituents, 490 quarterly 10-K/10-Q observations, 252-trading-day forward total return vs. `SPY` and `QQQ`) shows how differently these triggers behave:
+
+| Trigger Bucket | `n` | vs. `SPY` Win Rate | vs. `SPY` Avg / Median Excess | vs. `QQQ` Win Rate | vs. `QQQ` Avg / Median Excess |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **All `EXTREME_EXPECTATIONS_DIVERGENCE`** | 252 | `52.4%` | `+15.34% / +2.75%` | `50.8%` | `+12.28% / +0.16%` |
+| Non-`EXTREME` regimes | 238 | `47.9%` | `+2.35% / −2.08%` | `45.4%` | `−0.02% / −1.96%` |
+| **Gap ≥ 12 pp only** (`CV < 0.65`, uncensored) | 109 | **`46.8%`** | `+11.51% / −1.79%` | **`44.0%`** | `+7.32% / −5.09%` |
+| **`CV ≥ 0.65` only** (`gap < 12 pp`, uncensored) | 91 | `57.1%` | `+10.52% / +5.07%` | `58.2%` | `+9.25% / +6.84%` |
+| **Solver censored (`+60%` bound)** | 13 | `69.2%` | `+69.05% / +15.85%` | `69.2%` | `+64.45% / +17.19%` |
+
+- **Practical takeaway:** Always inspect *which* condition triggered the badge. On mature software/cloud (`33.3%` win rate vs. `SPY`, median `−11.69%`), transports (`UNP`), or pre-tightening/peak-multiple markets (2021: `13.3%` win rate for Gap ≥ 12 pp; 2024: `40.4%`), **Gap ≥ 12 pp** is a meaningful caution flag. On cyclical/semiconductor leaders (`70.5%` win rate, e.g., `MU`, `NVDA`, `AMD`), **high `CV` or `+60%` solver censoring** often reflects a depressed FCF base before a rebound rather than overpricing.
+- **Caveats:** Reference only (not investment advice). The sample carries survivorship bias (current large-cap constituents), omits banks/insurers/REITs, excludes tickers missing standard XBRL operating-income/CapEx tags (`LLY`, `NKE`), and reflects a macro regime spanning zero-rate peaks, rate hikes, and the AI boom.
 
 ---
 
