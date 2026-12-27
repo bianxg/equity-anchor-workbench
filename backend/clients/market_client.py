@@ -21,6 +21,8 @@ from backend.models import (
     EarningsSurpriseItem,
     ForwardConsensusData,
     PeerSnapshot,
+    RecommendationTrendPoint,
+    SentimentPositioningData,
     SpotQuote,
     utc_now_iso,
 )
@@ -130,6 +132,87 @@ class MarketDataClient:
             except Exception:
                 pass
         return info
+
+    @staticmethod
+    def _yf_fetch_forward_estimates(ticker: str) -> dict[str, Any]:
+        """Fetch true forward +1y revenue/EPS growth estimates from yfinance consensus tables."""
+        import yfinance as yf
+
+        out: dict[str, Any] = {}
+        tk = yf.Ticker(ticker)
+        try:
+            rev_est = tk.get_revenue_estimate()
+            if rev_est is not None and "+1y" in rev_est.index:
+                row = rev_est.loc["+1y"]
+                out["revenue_growth_next_y"] = _safe_float(row.get("growth"))
+                out["revenue_next_y"] = _safe_float(row.get("avg"))
+        except Exception as exc:
+            logger.debug("yfinance revenue_estimate failed for %s: %s", ticker, exc)
+        try:
+            earn_est = tk.get_earnings_estimate()
+            if earn_est is not None and "+1y" in earn_est.index:
+                row = earn_est.loc["+1y"]
+                out["eps_growth_next_y"] = _safe_float(row.get("growth"))
+                out["eps_next_y"] = _safe_float(row.get("avg"))
+        except Exception as exc:
+            logger.debug("yfinance earnings_estimate failed for %s: %s", ticker, exc)
+        return out
+
+    @staticmethod
+    def _yf_fetch_sentiment_bundle(ticker: str) -> dict[str, Any]:
+        """Fetch EPS trend/revisions, recommendation trend, insider activity, and short interest."""
+        import yfinance as yf
+
+        tk = yf.Ticker(ticker)
+        bundle: dict[str, Any] = {}
+        try:
+            info = tk.info
+            if isinstance(info, dict):
+                bundle["info"] = info
+        except Exception as exc:
+            logger.debug("yfinance sentiment info failed for %s: %s", ticker, exc)
+
+        def _try(key: str, fn: Any) -> None:
+            try:
+                bundle[key] = fn()
+            except Exception as exc:
+                logger.debug("yfinance sentiment %s failed for %s: %s", key, ticker, exc)
+                bundle[key] = None
+
+        _try(
+            "eps_trend",
+            lambda: tk.eps_trend.to_dict(orient="index")
+            if tk.eps_trend is not None and len(tk.eps_trend)
+            else None,
+        )
+        _try(
+            "eps_revisions",
+            lambda: tk.eps_revisions.to_dict(orient="index")
+            if tk.eps_revisions is not None and len(tk.eps_revisions)
+            else None,
+        )
+        _try(
+            "recommendations",
+            lambda: tk.recommendations.to_dict(orient="records")
+            if tk.recommendations is not None and len(tk.recommendations)
+            else None,
+        )
+
+        def _extract_insider() -> dict[str, float | None] | None:
+            df = tk.insider_purchases
+            if df is None or len(df) == 0 or "Shares" not in df.columns:
+                return None
+            idx_col = df.columns[0]
+            series = df.set_index(idx_col)["Shares"]
+            return {
+                "purchases": _safe_float(series.get("Purchases")),
+                "sales": _safe_float(series.get("Sales")),
+                "net_shares": _safe_float(series.get("Net Shares Purchased (Sold)")),
+                "held": _safe_float(series.get("Total Insider Shares Held")),
+            }
+
+        _try("insider", _extract_insider)
+        return bundle
 
     @staticmethod
     def _yf_fetch_10y_yield() -> float | None:
@@ -294,6 +377,12 @@ class MarketDataClient:
                 earn_g = _safe_float(info.get("earningsGrowth"))
                 data["revenue_growth_est_pct"] = round(rev_g * 100.0, 2) if rev_g is not None else None
                 data["earnings_growth_est_pct"] = round(earn_g * 100.0, 2) if earn_g is not None else None
+                # impliedSharesOutstanding covers all share classes (e.g. GOOGL A+B+C / META)
+                data["implied_shares_outstanding"] = _safe_float(
+                    info.get("impliedSharesOutstanding") or info.get("sharesOutstanding")
+                )
+                data["fifty_two_week_low"] = _safe_float(info.get("fiftyTwoWeekLow"))
+                data["fifty_two_week_high"] = _safe_float(info.get("fiftyTwoWeekHigh"))
                 data["target_low"] = _safe_float(info.get("targetLowPrice"))
                 data["target_mean"] = _safe_float(info.get("targetMeanPrice"))
                 data["target_median"] = _safe_float(info.get("targetMedianPrice"))
@@ -301,6 +390,25 @@ class MarketDataClient:
                 data["analyst_count"] = _safe_int(info.get("numberOfAnalystOpinions"))
                 data["recommendation_key"] = info.get("recommendationKey")
                 data["recommendation_mean"] = _safe_float(info.get("recommendationMean"))
+
+                # Fetch true forward +1y revenue/EPS consensus growth (separate from trailing revenueGrowth)
+                try:
+                    fwd_est = await asyncio.to_thread(self._yf_fetch_forward_estimates, sym)
+                    if fwd_est:
+                        rg_ny = _safe_float(fwd_est.get("revenue_growth_next_y"))
+                        eg_ny = _safe_float(fwd_est.get("eps_growth_next_y"))
+                        if rg_ny is not None:
+                            data["revenue_growth_next_y_pct"] = round(rg_ny * 100.0, 2)
+                        if eg_ny is not None:
+                            data["eps_growth_next_y_pct"] = round(eg_ny * 100.0, 2)
+                        data["revenue_next_y"] = _first_not_none(
+                            data.get("revenue_next_y"), _safe_float(fwd_est.get("revenue_next_y"))
+                        )
+                        data["eps_next_y"] = _first_not_none(
+                            data.get("eps_next_y"), _safe_float(fwd_est.get("eps_next_y"))
+                        )
+                except Exception as exc:
+                    logger.debug("forward estimates failed for %s: %s", sym, exc)
 
                 has_core = any(
                     data.get(k) is not None
@@ -397,6 +505,108 @@ class MarketDataClient:
         data["fallback_chain"] = chain
         return ForwardConsensusData(**data)
 
+    async def fetch_sentiment_positioning(self, ticker: str) -> SentimentPositioningData:
+        """Fetch expectations revisions, recommendation trend, short interest, and insider activity."""
+        sym = ticker.strip().upper()
+        chain: list[str] = []
+        payload: dict[str, Any] = {
+            "ticker": sym,
+            "as_of": _today_utc(),
+            "fetched_at": utc_now_iso(),
+        }
+
+        def _pct_change_pos(curr: float | None, prev: float | None) -> float | None:
+            if curr is None or prev is None or prev <= 0:
+                return None
+            return round((curr / prev - 1.0) * 100.0, 2)
+
+        try:
+            bundle = await asyncio.to_thread(self._yf_fetch_sentiment_bundle, sym)
+            if not isinstance(bundle, dict):
+                bundle = {}
+
+            trend_map = bundle.get("eps_trend") or {}
+            trend_1y = trend_map.get("+1y") if isinstance(trend_map, dict) else None
+            if isinstance(trend_1y, dict):
+                curr_eps = _safe_float(trend_1y.get("current"))
+                payload["eps_next_fy"] = curr_eps
+                payload["eps_rev_30d_pct"] = _pct_change_pos(curr_eps, _safe_float(trend_1y.get("30daysAgo")))
+                payload["eps_rev_90d_pct"] = _pct_change_pos(curr_eps, _safe_float(trend_1y.get("90daysAgo")))
+
+            revs_map = bundle.get("eps_revisions") or {}
+            revs_1y = revs_map.get("+1y") if isinstance(revs_map, dict) else None
+            if isinstance(revs_1y, dict):
+                payload["eps_up_30d"] = _safe_int(revs_1y.get("upLast30days"))
+                payload["eps_down_30d"] = _safe_int(revs_1y.get("downLast30days"))
+                payload["eps_up_7d"] = _safe_int(revs_1y.get("upLast7days"))
+                payload["eps_down_7d"] = _safe_int(revs_1y.get("downLast7days"))
+
+            recs_raw = bundle.get("recommendations") or []
+            if isinstance(recs_raw, list):
+                pts: list[RecommendationTrendPoint] = []
+                for r in recs_raw:
+                    if not isinstance(r, dict):
+                        continue
+                    period = str(r.get("period") or "").strip()
+                    if not period:
+                        continue
+                    pts.append(
+                        RecommendationTrendPoint(
+                            period=period,
+                            strong_buy=_safe_int(r.get("strongBuy")),
+                            buy=_safe_int(r.get("buy")),
+                            hold=_safe_int(r.get("hold")),
+                            sell=_safe_int(r.get("sell")),
+                            strong_sell=_safe_int(r.get("strongSell")),
+                        )
+                    )
+                payload["recommendations_trend"] = pts
+
+            ins = bundle.get("insider") or {}
+            if isinstance(ins, dict):
+                net_s = _safe_float(ins.get("net_shares"))
+                held_s = _safe_float(ins.get("held"))
+                payload["insider_purchases"] = _safe_int(ins.get("purchases"))
+                payload["insider_sales"] = _safe_int(ins.get("sales"))
+                payload["insider_net_shares"] = _safe_int(net_s)
+                # Compute % change locally: prior holdings = held - net (avoids Yahoo sign bugs)
+                if net_s is not None and held_s is not None:
+                    prior_held = held_s - net_s
+                    if prior_held > 0:
+                        payload["insider_net_pct"] = round(net_s / prior_held * 100.0, 2)
+
+            info = bundle.get("info") or {}
+            if isinstance(info, dict):
+                spf = _safe_float(info.get("shortPercentOfFloat"))
+                payload["short_pct_float"] = round(spf * 100.0, 2) if spf is not None else None
+                dtc = _safe_float(info.get("shortRatio"))
+                payload["short_days_to_cover"] = round(dtc, 1) if dtc is not None else None
+                payload["short_change_mom_pct"] = _pct_change_pos(
+                    _safe_float(info.get("sharesShort")),
+                    _safe_float(info.get("sharesShortPriorMonth")),
+                )
+
+            has_any = any(
+                payload.get(k) is not None
+                for k in (
+                    "eps_next_fy",
+                    "eps_up_30d",
+                    "eps_down_30d",
+                    "short_pct_float",
+                    "insider_net_shares",
+                )
+            ) or bool(payload.get("recommendations_trend"))
+            if has_any:
+                payload["source"] = "yfinance"
+                chain.append("yfinance:ok")
+            else:
+                chain.append("yfinance:empty")
+        except Exception as exc:
+            chain.append(f"yfinance:err({type(exc).__name__})")
+
+        payload["fallback_chain"] = chain
+        return SentimentPositioningData(**payload)
+
     async def fetch_peer_snapshot(self, peer_ticker: str) -> PeerSnapshot:
         """Fetch key valuation multiples for a single peer via yfinance -> Finnhub -> FMP."""
         sym = peer_ticker.strip().upper()
@@ -422,6 +632,13 @@ class MarketDataClient:
                     snap["operating_margin_pct"] = round(om * 100.0, 2) if om is not None else None
                     snap["revenue_growth_pct"] = round(rg * 100.0, 2) if rg is not None else None
                     snap["roic_or_roe_pct"] = round(roe * 100.0, 2) if roe is not None else None
+                    try:
+                        fwd_est = await asyncio.to_thread(self._yf_fetch_forward_estimates, sym)
+                        rg_ny = _safe_float((fwd_est or {}).get("revenue_growth_next_y"))
+                        if rg_ny is not None:
+                            snap["revenue_growth_next_y_pct"] = round(rg_ny * 100.0, 2)
+                    except Exception:
+                        pass
                     if snap.get("price") or snap.get("forward_pe") or snap.get("ev_to_ebitda"):
                         sources.append("yfinance")
                         chain.append("yfinance:ok")

@@ -266,11 +266,79 @@ def build_research_prompt(
                     ]
                 )
             for p in data.peer_comps.peers:
+                g_val = p.revenue_growth_next_y_pct if p.revenue_growth_next_y_pct is not None else p.revenue_growth_pct
                 sections.append(
                     f"| {p.ticker} | {_fmt_num(p.forward_pe, 'x')} | {_fmt_num(p.ev_to_ebitda, 'x')} | "
                     f"{_fmt_num(p.ev_to_sales, 'x')} | {_fmt_num(p.price_to_book, 'x')} | "
-                    f"{_fmt_num(p.operating_margin_pct, '%')} | {_fmt_num(p.revenue_growth_pct, '%')} | {p.source} |"
+                    f"{_fmt_num(p.operating_margin_pct, '%')} | {_fmt_num(g_val, '%')} | {p.source} |"
                 )
+            if data.peer_comps.pe_growth_fit is not None:
+                fit = data.peer_comps.pe_growth_fit
+                if en:
+                    sections.append(
+                        f"- OLS Fit (Fwd P/E vs Rev Growth, n={fit.n}, basis=`{fit.growth_basis}`): "
+                        f"`PE = {fit.slope:+.3f} × Growth(%) + {fit.intercept:.2f}`, R² = `{_fmt_num(fit.r2, decimals=3)}`"
+                    )
+                else:
+                    sections.append(
+                        f"- 最小二乘回归（Fwd P/E vs 营收增速, n={fit.n}, 口径=`{fit.growth_basis}`）："
+                        f"`PE = {fit.slope:+.3f} × 增速(%) + {fit.intercept:.2f}`，R² = `{_fmt_num(fit.r2, decimals=3)}`"
+                    )
+
+        if req.include_sentiment and (data.sentiment is not None or ff.fifty_two_week_low is not None):
+            sent = data.sentiment
+            if en:
+                sections.extend(["", "### Market Expectations Revisions, Positioning & 52W Range"])
+                if ff.fifty_two_week_low is not None and ff.fifty_two_week_high is not None:
+                    sections.append(
+                        f"- 52-Week Trading Range (reference only): {_fmt_num(ff.fifty_two_week_low, prefix='$')} – {_fmt_num(ff.fifty_two_week_high, prefix='$')}"
+                    )
+                if data.consensus.revenue_growth_next_y_pct is not None or data.consensus.eps_growth_next_y_pct is not None:
+                    sections.append(
+                        f"- Consensus +1Y Growth: Revenue {_fmt_num(data.consensus.revenue_growth_next_y_pct, '%')} | EPS {_fmt_num(data.consensus.eps_growth_next_y_pct, '%')}"
+                    )
+                if sent is not None and sent.source != "missing":
+                    sections.append(
+                        f"- Next-FY EPS Revisions: Current {_fmt_num(sent.eps_next_fy, prefix='$')} | "
+                        f"30D {_fmt_num(sent.eps_rev_30d_pct, '%')} | 90D {_fmt_num(sent.eps_rev_90d_pct, '%')} | "
+                        f"Analysts Up/Down (30D): {sent.eps_up_30d if sent.eps_up_30d is not None else 'N/A'} / {sent.eps_down_30d if sent.eps_down_30d is not None else 'N/A'}"
+                    )
+                    sections.append(
+                        f"- Short Interest: {_fmt_num(sent.short_pct_float, '%')} of float | "
+                        f"Days to Cover {_fmt_num(sent.short_days_to_cover, decimals=1)} | "
+                        f"MoM Change {_fmt_num(sent.short_change_mom_pct, '%')}"
+                    )
+                    if sent.insider_net_shares is not None or sent.insider_net_pct is not None:
+                        sections.append(
+                            f"- Insider Activity (6M): Net {sent.insider_net_shares if sent.insider_net_shares is not None else 'N/A'} shares "
+                            f"({_fmt_num(sent.insider_net_pct, '%')} of prior holdings)"
+                        )
+            else:
+                sections.extend(["", "### 预期修正、仓位情绪与 52 周区间参考"])
+                if ff.fifty_two_week_low is not None and ff.fifty_two_week_high is not None:
+                    sections.append(
+                        f"- 52 周交易区间（仅作市场参考）：{_fmt_num(ff.fifty_two_week_low, prefix='$')} – {_fmt_num(ff.fifty_two_week_high, prefix='$')}"
+                    )
+                if data.consensus.revenue_growth_next_y_pct is not None or data.consensus.eps_growth_next_y_pct is not None:
+                    sections.append(
+                        f"- 前瞻 +1Y 一致预期增速：营收 {_fmt_num(data.consensus.revenue_growth_next_y_pct, '%')} | EPS {_fmt_num(data.consensus.eps_growth_next_y_pct, '%')}"
+                    )
+                if sent is not None and sent.source != "missing":
+                    sections.append(
+                        f"- 次财年 EPS 预期修正：当前 {_fmt_num(sent.eps_next_fy, prefix='$')} | "
+                        f"30 天 {_fmt_num(sent.eps_rev_30d_pct, '%')} | 90 天 {_fmt_num(sent.eps_rev_90d_pct, '%')} | "
+                        f"30 天上修/下修家数：{sent.eps_up_30d if sent.eps_up_30d is not None else 'N/A'} / {sent.eps_down_30d if sent.eps_down_30d is not None else 'N/A'}"
+                    )
+                    sections.append(
+                        f"- 空头持仓：占流通股 {_fmt_num(sent.short_pct_float, '%')} | "
+                        f"回补天数 {_fmt_num(sent.short_days_to_cover, decimals=1)} | "
+                        f"较上月变动 {_fmt_num(sent.short_change_mom_pct, '%')}"
+                    )
+                    if sent.insider_net_shares is not None or sent.insider_net_pct is not None:
+                        sections.append(
+                            f"- 内部人交易（近 6 个月）：净变动 {sent.insider_net_shares if sent.insider_net_shares is not None else 'N/A'} 股 "
+                            f"（占期初持股 {_fmt_num(sent.insider_net_pct, '%')}）"
+                        )
 
     if req.include_applicability:
         app = data.applicability

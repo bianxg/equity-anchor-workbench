@@ -22,6 +22,7 @@ from backend.models import (
     FootballFieldSummary,
     ForwardConsensusData,
     PeerCompsSummary,
+    PeerGrowthFit,
     PeerSnapshot,
     Provenance,
     SOTPModelPayload,
@@ -107,6 +108,93 @@ def _ttm_sum_from_series(valuation_report: dict[str, Any] | None, field: str) ->
     return None
 
 
+def compute_pe_growth_fit(
+    *,
+    peers: list[PeerSnapshot],
+    target_ticker: str | None,
+    consensus: ForwardConsensusData,
+    spot_price: float | None,
+) -> PeerGrowthFit | None:
+    """Compute OLS regression of Forward P/E on revenue growth (pp) across peers (+ target).
+
+    Prefers true forward +1y consensus revenue growth; falls back to trailing YoY growth
+    only when +1y is absent, tagging `growth_basis` transparently.
+    """
+    points: list[dict[str, Any]] = []
+    used_trailing = False
+
+    def _add_point(sym: str, fpe: float | None, g_fwd: float | None, g_trail: float | None, is_target: bool) -> None:
+        nonlocal used_trailing
+        if fpe is None or not (0.5 <= fpe <= 200.0):
+            return
+        if g_fwd is not None:
+            g = g_fwd
+            basis = "forward_next_y"
+        elif g_trail is not None:
+            g = g_trail
+            basis = "trailing"
+            used_trailing = True
+        else:
+            return
+        if not (-50.0 <= g <= 150.0):
+            return
+        points.append(
+            {
+                "ticker": sym,
+                "forward_pe": round(fpe, 2),
+                "growth_pct": round(g, 2),
+                "basis": basis,
+                "is_target": is_target,
+            }
+        )
+
+    tgt_sym = target_ticker.strip().upper() if target_ticker else None
+    for p in peers:
+        if tgt_sym and p.ticker.upper() == tgt_sym:
+            continue
+        _add_point(p.ticker, p.forward_pe, p.revenue_growth_next_y_pct, p.revenue_growth_pct, False)
+
+    if tgt_sym:
+        live_fpe = (
+            spot_price / consensus.forward_eps
+            if (spot_price and spot_price > 0 and consensus.forward_eps and consensus.forward_eps > 0)
+            else consensus.forward_pe
+        )
+        _add_point(
+            tgt_sym,
+            live_fpe,
+            consensus.revenue_growth_next_y_pct,
+            consensus.revenue_growth_est_pct,
+            True,
+        )
+
+    if len(points) < 3:
+        return None
+
+    xs = [float(pt["growth_pct"]) for pt in points]
+    ys = [float(pt["forward_pe"]) for pt in points]
+    n = len(points)
+    mx = sum(xs) / n
+    my = sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx <= 1e-12:
+        return None
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    syy = sum((y - my) ** 2 for y in ys)
+    slope = sxy / sxx
+    intercept = my - slope * mx
+    r2 = (sxy * sxy) / (sxx * syy) if syy > 1e-12 else None
+
+    return PeerGrowthFit(
+        slope=round(slope, 3),
+        intercept=round(intercept, 2),
+        r2=round(max(0.0, min(1.0, r2)), 3) if r2 is not None else None,
+        n=n,
+        growth_basis="mixed_with_trailing" if used_trailing else "forward_next_y",
+        points=points,
+    )
+
+
 def compute_peer_comps(
     *,
     peers: list[PeerSnapshot],
@@ -116,6 +204,7 @@ def compute_peer_comps(
     valuation_report: dict[str, Any] | None,
     consensus: ForwardConsensusData,
     spot_price: float | None,
+    target_ticker: str | None = None,
     lang: str = "zh",
 ) -> PeerCompsSummary:
     """Compute Anchor 5 horizontal peer multiples and implied per-share price bands."""
@@ -245,6 +334,13 @@ def compute_peer_comps(
         )
     )
 
+    pe_growth_fit = compute_pe_growth_fit(
+        peers=peers,
+        target_ticker=target_ticker,
+        consensus=consensus,
+        spot_price=spot_price,
+    )
+
     return PeerCompsSummary(
         peers=peers,
         peer_tickers=[p.ticker for p in peers],
@@ -255,6 +351,7 @@ def compute_peer_comps(
         composite_low=comp_lo,
         composite_mid=comp_mid,
         composite_high=comp_hi,
+        pe_growth_fit=pe_growth_fit,
         note=note,
     )
 
@@ -634,6 +731,46 @@ def synthesize_football_field(
     if sbc_haircut is not None:
         a2_sub += f" · SBC haircut {sbc_haircut:.1f}%" if en else f" · SBC折价 {sbc_haircut:.1f}%"
 
+    # Single-stage Justified P/B = (ROE - g) / (Ke - g) comparison for residual-income financials
+    justified_pb: float | None = None
+    actual_pb: float | None = None
+    if method == "residual_income":
+        ri_bvps = _f(model_block.get("bvps"))
+        ri_roe = _first_not_none(
+            _f(model_block.get("sustainable_roe")),
+            _f(model_block.get("roe")),
+            _f(val.get("historical_growth_or_roe")),
+        )
+        ri_ke = _first_not_none(_f(model_block.get("cost_of_equity")), _f(val.get("discount_rate")))
+        ri_g = _first_not_none(_f(model_block.get("terminal_growth")), 0.025)
+        if ri_roe is not None and ri_roe > 1.5:
+            ri_roe /= 100.0
+        if ri_ke is not None and ri_ke > 1.0:
+            ri_ke /= 100.0
+        if ri_g is not None and ri_g > 0.5:
+            ri_g /= 100.0
+        if ri_roe is not None and ri_ke is not None and ri_g is not None and ri_roe > ri_g and (ri_ke - ri_g) >= 0.005:
+            justified_pb = round((ri_roe - ri_g) / (ri_ke - ri_g), 2)
+        if consensus.price_to_book is not None and consensus.price_to_book > 0:
+            actual_pb = round(consensus.price_to_book, 2)
+        elif spot_price and ri_bvps and ri_bvps > 0:
+            actual_pb = round(spot_price / ri_bvps, 2)
+        if justified_pb is not None:
+            pb_cmp = f"Justified P/B {justified_pb:.2f}x"
+            if actual_pb is not None:
+                pb_cmp += f" vs Actual {actual_pb:.2f}x" if en else f" vs 实际 {actual_pb:.2f}x"
+            a2_sub += f" · {pb_cmp}" if en else f" · 合理P/B {justified_pb:.2f}x" + (f" vs 实际 {actual_pb:.2f}x" if actual_pb is not None else "")
+
+    ev_shares, _ = _extract_shares_and_net_debt(val)
+    share_check: dict[str, Any] = {}
+    if ev_shares and ev_shares > 0 and consensus.implied_shares_outstanding and consensus.implied_shares_outstanding > 0:
+        diff_pct = (consensus.implied_shares_outstanding - ev_shares) / ev_shares * 100.0
+        share_check = {
+            "actor_diluted_shares": round(ev_shares, 0),
+            "yahoo_implied_shares": round(consensus.implied_shares_outstanding, 0),
+            "diff_pct": round(diff_pct, 2),
+        }
+
     bands.append(
         UnifiedAnchorBand(
             anchor_id="anchor_2",
@@ -665,6 +802,8 @@ def synthesize_football_field(
                     "sbc_haircut_pct": sbc_haircut,
                     "sbc_treatment": model_block.get("sbc_treatment"),
                     "capex_basis": model_block.get("capex_basis"),
+                    **({"justified_pb": justified_pb, "actual_pb": actual_pb} if justified_pb is not None else {}),
+                    **({"share_count_check": share_check} if share_check else {}),
                 },
             ),
         )
@@ -1063,6 +1202,8 @@ def synthesize_football_field(
         all_anchors_median=all_med,
         all_anchors_high=all_high,
         vs_median_pct=_pct_vs_spot(all_med, spot_price),
+        fifty_two_week_low=_r2(consensus.fifty_two_week_low),
+        fifty_two_week_high=_r2(consensus.fifty_two_week_high),
         max_divergence_note=div_note,
         valuation_regime=str(val.get("valuation_regime") or cv.get("regime") or "INCOMPLETE_ANCHORS"),
         regime_reason=cv.get("regime_reason"),

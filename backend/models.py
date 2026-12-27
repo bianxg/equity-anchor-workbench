@@ -127,6 +127,7 @@ class PromptBuildRequest(BaseModel):
     include_financials: bool = True
     include_earnings_card: bool = True
     include_ecosystem: bool = True
+    include_sentiment: bool = True
     quarters_count: int = Field(default=8, ge=4, le=20)
     custom_focus: str = ""
 
@@ -185,7 +186,12 @@ class ForwardConsensusData(BaseModel):
     revenue_next_y: float | None = None
     eps_next_y: float | None = None
     revenue_growth_est_pct: float | None = None
+    revenue_growth_next_y_pct: float | None = None
     earnings_growth_est_pct: float | None = None
+    eps_growth_next_y_pct: float | None = None
+    implied_shares_outstanding: float | None = None
+    fifty_two_week_low: float | None = None
+    fifty_two_week_high: float | None = None
     target_low: float | None = None
     target_mean: float | None = None
     target_median: float | None = None
@@ -211,10 +217,56 @@ class PeerSnapshot(BaseModel):
     price_to_book: float | None = None
     operating_margin_pct: float | None = None
     revenue_growth_pct: float | None = None
+    revenue_growth_next_y_pct: float | None = None
     roic_or_roe_pct: float | None = None
     source: str = "missing"
     as_of: str | None = None
     fallback_chain: list[str] = Field(default_factory=list)
+
+
+class RecommendationTrendPoint(BaseModel):
+    period: str
+    strong_buy: int | None = None
+    buy: int | None = None
+    hold: int | None = None
+    sell: int | None = None
+    strong_sell: int | None = None
+
+
+class SentimentPositioningData(BaseModel):
+    """Market expectations revisions & positioning (zero extra API keys, L2 daily cache)."""
+
+    ticker: str
+    eps_next_fy: float | None = None
+    eps_rev_30d_pct: float | None = None
+    eps_rev_90d_pct: float | None = None
+    eps_up_30d: int | None = None
+    eps_down_30d: int | None = None
+    eps_up_7d: int | None = None
+    eps_down_7d: int | None = None
+    recommendations_trend: list[RecommendationTrendPoint] = Field(default_factory=list)
+    short_pct_float: float | None = None
+    short_days_to_cover: float | None = None
+    short_change_mom_pct: float | None = None
+    insider_purchases: int | None = None
+    insider_sales: int | None = None
+    insider_net_shares: int | None = None
+    insider_net_pct: float | None = None
+    as_of: str | None = None
+    source: str = "missing"
+    fallback_chain: list[str] = Field(default_factory=list)
+    fetched_at: str = Field(default_factory=utc_now_iso)
+
+
+class PeerGrowthFit(BaseModel):
+    """OLS regression of Forward P/E on revenue growth (pp) across peer group + target."""
+
+    slope: float
+    intercept: float
+    r2: float | None = None
+    n: int
+    growth_basis: Literal["forward_next_y", "mixed_with_trailing"] = "forward_next_y"
+    points: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class PeerCompsSummary(BaseModel):
@@ -227,6 +279,7 @@ class PeerCompsSummary(BaseModel):
     composite_low: float | None = None
     composite_mid: float | None = None
     composite_high: float | None = None
+    pe_growth_fit: PeerGrowthFit | None = None
     note: str = ""
 
 
@@ -309,6 +362,8 @@ class FootballFieldSummary(BaseModel):
     all_anchors_median: float | None = None
     all_anchors_high: float | None = None
     vs_median_pct: float | None = None
+    fifty_two_week_low: float | None = None
+    fifty_two_week_high: float | None = None
     max_divergence_note: str = ""
     valuation_regime: str = "INCOMPLETE_ANCHORS"
     regime_reason: str | None = None
@@ -389,6 +444,7 @@ class StockWorkbenchResponse(BaseModel):
 
     spot: SpotQuote
     consensus: ForwardConsensusData
+    sentiment: SentimentPositioningData | None = None
     peer_comps: PeerCompsSummary
     capital_efficiency: CapitalEfficiencySummary
     sotp_model: SOTPModelPayload | None = None

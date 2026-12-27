@@ -16,6 +16,7 @@ from backend.models import (
     CacheLayerStatus,
     ForwardConsensusData,
     PeerSnapshot,
+    SentimentPositioningData,
     SpotQuote,
     StockWorkbenchResponse,
     ValuationRequestOptions,
@@ -390,6 +391,57 @@ class WorkbenchService:
             return ForwardConsensusData(**cached["payload"]), True
         return cons, False
 
+    async def _get_or_fetch_sentiment(
+        self,
+        ticker: str,
+        *,
+        force: bool,
+        cache_statuses: list[CacheLayerStatus],
+    ) -> tuple[SentimentPositioningData | None, bool]:
+        cached = self.db.get_market_cache(ticker, "sentiment")
+        if cached and cached["is_fresh"] and not force:
+            cache_statuses.append(
+                CacheLayerStatus(
+                    layer="L2_MARKET_DAILY",
+                    key="sentiment_positioning",
+                    hit=True,
+                    fetched_at=cached["fetched_at"],
+                    expires_at=cached["expires_at"],
+                    as_of=cached["as_of"],
+                    source=cached["source"],
+                )
+            )
+            return SentimentPositioningData(**cached["payload"]), True
+
+        if not hasattr(self.market, "fetch_sentiment_positioning"):
+            return None, False
+
+        sent = await self.market.fetch_sentiment_positioning(ticker)
+        if sent.source != "missing":
+            fetched_at, expires_at = self.db.set_market_cache(
+                ticker,
+                "sentiment",
+                sent.model_dump(),
+                ttl_minutes=self.settings.l2_daily_ttl_hours * 60,
+                source=sent.source,
+                as_of=sent.as_of,
+            )
+            cache_statuses.append(
+                CacheLayerStatus(
+                    layer="L2_MARKET_DAILY",
+                    key="sentiment_positioning",
+                    hit=False,
+                    fetched_at=fetched_at,
+                    expires_at=expires_at,
+                    as_of=sent.as_of,
+                    source=sent.source,
+                )
+            )
+            return sent, False
+        if cached:
+            return SentimentPositioningData(**cached["payload"]), True
+        return sent, False
+
     async def _get_or_fetch_peers(
         self,
         ticker: str,
@@ -498,6 +550,7 @@ class WorkbenchService:
             valuation_report=val,
             consensus=consensus,
             spot_price=spot.price,
+            target_ticker=sym,
             lang=lang,
         )
         capital_efficiency = compute_capital_efficiency(
@@ -567,6 +620,9 @@ class WorkbenchService:
             )
         ]
 
+        sent_raw = fixture.get("sentiment")
+        sentiment = SentimentPositioningData(**sent_raw) if isinstance(sent_raw, dict) else None
+
         return StockWorkbenchResponse(
             ticker=sym,
             company_name=val.get("company_name") or fr.get("company_name"),
@@ -588,6 +644,7 @@ class WorkbenchService:
             generated_at=utc_now_iso(),
             spot=spot,
             consensus=consensus,
+            sentiment=sentiment,
             peer_comps=peer_comps,
             capital_efficiency=capital_efficiency,
             sotp_model=sotp_model,
@@ -644,6 +701,9 @@ class WorkbenchService:
         cons_task = asyncio.create_task(
             self._get_or_fetch_consensus(sym, force=force_market, cache_statuses=cache_statuses)
         )
+        sent_task = asyncio.create_task(
+            self._get_or_fetch_sentiment(sym, force=force_market, cache_statuses=cache_statuses)
+        )
         peers_task = asyncio.create_task(
             self._get_or_fetch_peers(sym, force=force_market, cache_statuses=cache_statuses)
         )
@@ -664,8 +724,8 @@ class WorkbenchService:
             warnings=warnings,
         )
 
-        (spot, spot_hit), (consensus, cons_hit), (peer_snaps, peer_source, peers_hit) = await asyncio.gather(
-            spot_task, cons_task, peers_task
+        (spot, spot_hit), (consensus, cons_hit), (sentiment, _sent_hit), (peer_snaps, peer_source, peers_hit) = await asyncio.gather(
+            spot_task, cons_task, sent_task, peers_task
         )
 
         # If spot failed completely, fall back to price inside valuation_report
@@ -688,6 +748,7 @@ class WorkbenchService:
             valuation_report=valuation_report,
             consensus=consensus,
             spot_price=spot.price,
+            target_ticker=sym,
             lang=lang,
         )
         capital_efficiency = compute_capital_efficiency(
@@ -743,6 +804,22 @@ class WorkbenchService:
             else None
         )
 
+        ev_shares = ((val.get("ev_bridge") or {}).get("diluted_shares"))
+        if ev_shares and consensus.implied_shares_outstanding and ev_shares > 0:
+            diff_pct = (consensus.implied_shares_outstanding - float(ev_shares)) / float(ev_shares) * 100.0
+            if abs(diff_pct) > 5.0:
+                warnings.append(
+                    (
+                        f"Share count mismatch: Yahoo impliedSharesOutstanding ({consensus.implied_shares_outstanding/1e9:.3f}B) "
+                        f"differs from SEC diluted shares ({float(ev_shares)/1e9:.3f}B) by {diff_pct:+.1f}%. Check multi-class shares (e.g., GOOGL/META) or ADR ratio."
+                    )
+                    if lang == "en"
+                    else (
+                        f"股本口径校验提示：Yahoo 全类别股本 impliedSharesOutstanding ({consensus.implied_shares_outstanding/1e9:.3f}B) "
+                        f"与 SEC 稀释股数 ({float(ev_shares)/1e9:.3f}B) 相差 {diff_pct:+.1f}%，请核查多类别股（如 GOOGL/META）或 ADR 换算比例。"
+                    )
+                )
+
         return StockWorkbenchResponse(
             ticker=sym,
             company_name=company_name,
@@ -762,6 +839,7 @@ class WorkbenchService:
             generated_at=utc_now_iso(),
             spot=spot,
             consensus=consensus,
+            sentiment=sentiment,
             peer_comps=peer_comps,
             capital_efficiency=capital_efficiency,
             sotp_model=sotp_model,

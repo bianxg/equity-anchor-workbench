@@ -26,6 +26,8 @@ const state = {
     football: null,
     finRev: null,
     finMargin: null,
+    peerGrowth: null,
+    recTrend: null,
   },
 };
 
@@ -305,6 +307,8 @@ function applyTheme(pref, rerenderCharts = true) {
 
   if (rerenderCharts && state.data) {
     renderFootballField(state.data);
+    renderCapitalAndConsensus(state.data);
+    renderPeers(state.data);
     renderFinancials(state.data);
   }
 }
@@ -755,13 +759,35 @@ function renderFootballField(d) {
 
   const plotBands = (ff.bands || []).filter((b) => b.anchor_id !== "anchor_1" && (b.mid != null || b.low != null || b.high != null));
 
+  // Optional 52-week trading range reference bar (strictly excluded from anchor medians/audit)
+  const has52w =
+    ff.fifty_two_week_low != null &&
+    ff.fifty_two_week_high != null &&
+    ff.fifty_two_week_high > ff.fifty_two_week_low;
+  const plotRows = [...plotBands];
+  if (has52w) {
+    plotRows.push({
+      anchor_id: "__ref_52w__",
+      anchor_num: L("参考", "Ref"),
+      name: L("52 周交易区间", "52-Week Range"),
+      low: ff.fifty_two_week_low,
+      mid: spot ?? (ff.fifty_two_week_low + ff.fifty_two_week_high) / 2,
+      high: ff.fifty_two_week_high,
+      vs_spot_mid_pct: null,
+      applicability: "not_applicable",
+      applicability_note: L("仅作市场价格位置参考，不参与七锚中枢计算", "Market price reference only; excluded from anchor median"),
+      provenance: { source: "yfinance (52W)", as_of: ff.price_as_of || "N/A" },
+      is_ref: true,
+    });
+  }
+
   const dom = $("footballChart");
   if (!state.charts.football) {
     state.charts.football = echarts.init(dom);
   }
   const chart = state.charts.football;
 
-  if (!plotBands.length) {
+  if (!plotRows.length) {
     chart.clear();
     chart.setOption(
       {
@@ -772,7 +798,7 @@ function renderFootballField(d) {
             left: "center",
             top: "middle",
             style: {
-              text: "暂无可绘制的价格区间锚点",
+              text: L("暂无可绘制的价格区间锚点", "No plottable valuation anchor ranges"),
               fill: ct.muted,
               font: "600 15px sans-serif",
             },
@@ -784,7 +810,7 @@ function renderFootballField(d) {
     return;
   }
 
-  const rows = [...plotBands].reverse();
+  const rows = [...plotRows].reverse();
   const labels = rows.map((b) => `${b.anchor_num} · ${b.name}`);
   const allVals = [];
   if (spot) allVals.push(spot);
@@ -868,6 +894,32 @@ function renderFootballField(d) {
           const width = Math.max(pHi[0] - pLo[0], 7);
           const startX = pHi[0] - pLo[0] < 7 ? pMid[0] - 3.5 : pLo[0];
           const b = rows[yIdx];
+          if (b.is_ref) {
+            const pctPos =
+              spot != null && hi > lo ? Math.max(0, Math.min(100, ((spot - lo) / (hi - lo)) * 100)) : null;
+            const refTxt = `$${Number(lo).toFixed(0)}–$${Number(hi).toFixed(0)}` + (pctPos != null ? ` (${pctPos.toFixed(0)}%)` : "");
+            return {
+              type: "group",
+              children: [
+                {
+                  type: "rect",
+                  shape: { x: startX, y: pLo[1] - 9, width, height: 18, r: 4 },
+                  style: { fill: ct.na, opacity: 0.14, stroke: ct.muted, lineWidth: 1.3, lineDash: [4, 3] },
+                },
+                {
+                  type: "text",
+                  style: {
+                    x: Math.max(pHi[0], pMid[0]) + 10,
+                    y: pMid[1],
+                    text: refTxt,
+                    fill: ct.muted,
+                    font: "600 12.5px sans-serif",
+                    verticalAlign: "middle",
+                  },
+                },
+              ],
+            };
+          }
           const vsStr = b.vs_spot_mid_pct != null ? ` (${fmtSignedPct(b.vs_spot_mid_pct, 0)})` : "";
 
           return {
@@ -932,7 +984,7 @@ function renderFootballField(d) {
   chart.off("click");
   chart.on("click", (params) => {
     const aid = params.value?.[5];
-    if (aid) openAnchorAudit(aid);
+    if (aid && aid !== "__ref_52w__") openAnchorAudit(aid);
   });
 }
 
@@ -1237,13 +1289,69 @@ function renderCapitalAndConsensus(d) {
   $("capEffBox").innerHTML = kvs.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join("") +
     `<div class="muted" style="font-size:13px; margin-top:7px;">${esc(ce.source_note || "")}</div>`;
 
+  const fwdRevG = cons.revenue_growth_next_y_pct != null ? `${fmtSignedPct(cons.revenue_growth_next_y_pct, 1)} (+1Y)` : (cons.revenue_growth_est_pct != null ? `${fmtSignedPct(cons.revenue_growth_est_pct, 1)} (TTM)` : "N/A");
+  const fwdEpsG = cons.eps_growth_next_y_pct != null ? `${fmtSignedPct(cons.eps_growth_next_y_pct, 1)} (+1Y)` : (cons.earnings_growth_est_pct != null ? `${fmtSignedPct(cons.earnings_growth_est_pct, 1)} (TTM)` : "N/A");
   const ckvs = [
     ["Forward EPS / Forward P/E", `${fmtNum(cons.forward_eps, 2, "$")} / ${fmtNum(cons.forward_pe, 2, "", "x")}`],
+    [L("预期增速（营收 / EPS）", "Consensus Growth (Rev / EPS)"), `${fwdRevG} / ${fwdEpsG}`],
     [L("分析师目标价 Low / Med / High", "Analyst Target Low / Med / High"), `${fmtNum(cons.target_low, 2, "$")} / ${fmtNum(cons.target_median || cons.target_mean, 2, "$")} / ${fmtNum(cons.target_high, 2, "$")}`],
     [L("分析师覆盖 / 综合评级", "Analysts / Consensus Rating"), `${cons.analyst_count ?? "N/A"} ${L("位", "analysts")} · ${esc(mapLbl("REC_KEY", REC_KEY_ZH, cons.recommendation_key || "N/A"))} (${cons.recommendation_mean ?? "N/A"})`],
     [L("数据源与降级链", "Source & Fallback Chain"), `${esc(cons.source)} (${esc((cons.fallback_chain || []).join(" → "))})`],
   ];
   $("consensusBox").innerHTML = ckvs.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join("");
+
+  // Expectations revisions & positioning (zero extra API keys)
+  const sent = d.sentiment;
+  const sentEl = $("sentimentBox");
+  const recDom = $("recTrendChart");
+  if (!sent || sent.source === "missing") {
+    sentEl.innerHTML = `<div class="muted" style="font-size:13px;">${L("当前快照暂无预期修正与仓位情绪数据（在线刷新或非演示标的将自动从 yfinance 拉取）。", "No revisions/positioning data in this snapshot (fetched automatically for live tickers via yfinance).")}</div>`;
+    recDom.style.display = "none";
+    return;
+  }
+
+  const fmtShares = (n) => {
+    if (n == null) return "N/A";
+    const abs = Math.abs(n);
+    const sign = n > 0 ? "+" : (n < 0 ? "-" : "");
+    if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(2)}M`;
+    if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1)}K`;
+    return `${sign}${abs}`;
+  };
+  const skvs = [
+    [L("次财年 EPS 修正（30D / 90D）", "Next-FY EPS Rev (30D / 90D)"), `${fmtNum(sent.eps_next_fy, 2, "$")} · ${fmtSignedPct(sent.eps_rev_30d_pct, 1)} / ${fmtSignedPct(sent.eps_rev_90d_pct, 1)}`],
+    [L("30 天上修 / 下修分析师家数", "30D Revisions (Up / Down)"), `${sent.eps_up_30d ?? "N/A"} ↑ / ${sent.eps_down_30d ?? "N/A"} ↓`],
+    [L("空头持仓 / 回补天数 / 月环比", "Short % Float / DTC / MoM"), `${fmtNum(sent.short_pct_float, 2, "", "%")} / ${fmtNum(sent.short_days_to_cover, 1, "", "d")} / ${fmtSignedPct(sent.short_change_mom_pct, 1)}`],
+    [L("内部人近 6 月净变动", "Insider Net Activity (6M)"), `${fmtShares(sent.insider_net_shares)}${sent.insider_net_pct != null ? ` (${fmtSignedPct(sent.insider_net_pct, 2)})` : ""}`],
+  ];
+  sentEl.innerHTML =
+    skvs.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join("") +
+    `<div class="muted" style="font-size:12px; margin-top:5px;">${L("来源", "Source")}: ${esc(sent.source)} (${esc(sent.as_of || "N/A")})</div>`;
+
+  const recTrend = sent.recommendations_trend || [];
+  if (recTrend.length) {
+    recDom.style.display = "block";
+    if (!state.charts.recTrend) state.charts.recTrend = echarts.init(recDom);
+    const ct = getChartTheme();
+    const periods = recTrend.map((r) => r.period);
+    state.charts.recTrend.setOption({
+      backgroundColor: "transparent",
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: ct.tooltipBg, borderColor: ct.tooltipBorder, textStyle: { color: ct.tooltipText, fontSize: 12.5 } },
+      legend: { top: 0, textStyle: { color: ct.muted, fontSize: 11.5 } },
+      grid: { left: 32, right: 12, top: 28, bottom: 22 },
+      xAxis: { type: "category", data: periods, axisLabel: { color: ct.muted, fontSize: 12 } },
+      yAxis: { type: "value", axisLabel: { color: ct.muted, fontSize: 11.5 }, splitLine: { lineStyle: { color: ct.splitLine } } },
+      series: [
+        { name: L("强买", "Strong Buy"), type: "bar", stack: "rec", itemStyle: { color: "#16a34a" }, data: recTrend.map((r) => r.strong_buy || 0) },
+        { name: L("买入", "Buy"), type: "bar", stack: "rec", itemStyle: { color: "#4ade80" }, data: recTrend.map((r) => r.buy || 0) },
+        { name: L("持有", "Hold"), type: "bar", stack: "rec", itemStyle: { color: "#f59e0b" }, data: recTrend.map((r) => r.hold || 0) },
+        { name: L("卖出", "Sell"), type: "bar", stack: "rec", itemStyle: { color: "#f87171" }, data: recTrend.map((r) => r.sell || 0) },
+        { name: L("强卖", "Strong Sell"), type: "bar", stack: "rec", itemStyle: { color: "#dc2626" }, data: recTrend.map((r) => r.strong_sell || 0) },
+      ],
+    }, true);
+  } else {
+    recDom.style.display = "none";
+  }
 }
 
 function renderPeers(d) {
@@ -1251,13 +1359,21 @@ function renderPeers(d) {
   $("peersEditInput").value = (pc.peer_tickers || []).join(",");
   $("peersStatsNote").textContent = pc.note || "";
   const tbody = $("peersTable").querySelector("tbody");
+  const chartDom = $("peerGrowthChart");
+  const fitNote = $("peerGrowthFitNote");
+
   if (!pc.peers || !pc.peers.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;">暂无同行数据，请在右上角输入逗号分隔 Ticker 后保存。</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;">${L("暂无同行数据，请在右上角输入逗号分隔 Ticker 后保存。", "No peer data yet. Enter comma-separated tickers above and save.")}</td></tr>`;
+    chartDom.style.display = "none";
+    fitNote.textContent = "";
     return;
   }
   tbody.innerHTML = pc.peers
-    .map(
-      (p) => `<tr>
+    .map((p) => {
+      const hasFwdG = p.revenue_growth_next_y_pct != null;
+      const gVal = hasFwdG ? p.revenue_growth_next_y_pct : p.revenue_growth_pct;
+      const gTitle = hasFwdG ? L("前瞻 +1Y 一致预期增速", "Forward +1Y consensus rev growth") : L("TTM 历史同比增速", "Trailing YoY rev growth");
+      return `<tr>
       <td><strong>${esc(p.ticker)}</strong> <span class="muted" style="font-size:12.5px;">${esc((p.company_name || "").slice(0, 18))}</span></td>
       <td class="num">${fmtNum(p.forward_pe, 1, "", "x")}</td>
       <td class="num">${fmtNum(p.trailing_pe, 1, "", "x")}</td>
@@ -1265,11 +1381,96 @@ function renderPeers(d) {
       <td class="num">${fmtNum(p.ev_to_sales, 1, "", "x")}</td>
       <td class="num">${fmtNum(p.price_to_book, 1, "", "x")}</td>
       <td class="num">${fmtNum(p.operating_margin_pct, 1, "", "%")}</td>
-      <td class="num">${fmtNum(p.revenue_growth_pct, 1, "", "%")}</td>
+      <td class="num" title="${esc(gTitle)}">${fmtNum(gVal, 1, "", "%")}${hasFwdG ? '<span class="muted" style="font-size:11px;">*</span>' : ""}</td>
       <td class="muted" style="font-size:12.5px;">${esc(p.source)}</td>
-    </tr>`
-    )
+    </tr>`;
+    })
     .join("");
+
+  const fit = pc.pe_growth_fit;
+  if (!fit || !fit.points || fit.points.length < 3) {
+    chartDom.style.display = "none";
+    fitNote.textContent = "";
+    return;
+  }
+  chartDom.style.display = "block";
+  if (!state.charts.peerGrowth) state.charts.peerGrowth = echarts.init(chartDom);
+  const ct = getChartTheme();
+  const xs = fit.points.map((p) => p.growth_pct);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const padX = Math.max(2, (maxX - minX) * 0.12);
+  const lx1 = minX - padX;
+  const lx2 = maxX + padX;
+  const lineData = [
+    [lx1, Number((fit.slope * lx1 + fit.intercept).toFixed(2))],
+    [lx2, Number((fit.slope * lx2 + fit.intercept).toFixed(2))],
+  ];
+
+  state.charts.peerGrowth.setOption({
+    backgroundColor: "transparent",
+    title: {
+      text: L("Forward P/E vs 营收增速（OLS 回归）", "Forward P/E vs Revenue Growth (OLS Fit)"),
+      left: 8,
+      top: 4,
+      textStyle: { color: ct.text, fontSize: 13, fontWeight: 700 },
+    },
+    tooltip: {
+      trigger: "item",
+      backgroundColor: ct.tooltipBg,
+      borderColor: ct.tooltipBorder,
+      textStyle: { color: ct.tooltipText, fontSize: 12.5 },
+      formatter: (params) => {
+        const raw = params.data;
+        if (!raw || !raw.meta) return "";
+        const m = raw.meta;
+        return `<strong>${esc(m.ticker)}</strong>${m.is_target ? ` (${L("当前标的", "Target")})` : ""}<br/>Fwd P/E: <b>${m.forward_pe}x</b><br/>${L("营收增速", "Rev Growth")}: <b>${m.growth_pct}%</b> (${esc(m.basis === "forward_next_y" ? "+1Y" : "TTM")})`;
+      },
+    },
+    grid: { left: 46, right: 20, top: 38, bottom: 32 },
+    xAxis: {
+      type: "value",
+      name: L("增速%", "Growth%"),
+      nameLocation: "middle",
+      nameGap: 20,
+      nameTextStyle: { color: ct.muted, fontSize: 11.5 },
+      axisLabel: { color: ct.muted, fontSize: 11.5, formatter: (v) => `${v}%` },
+      splitLine: { lineStyle: { color: ct.splitLine } },
+    },
+    yAxis: {
+      type: "value",
+      name: "Fwd P/E",
+      nameTextStyle: { color: ct.muted, fontSize: 11.5 },
+      axisLabel: { color: ct.muted, fontSize: 11.5, formatter: (v) => `${v}x` },
+      splitLine: { lineStyle: { color: ct.splitLine } },
+    },
+    series: [
+      {
+        type: "line",
+        silent: true,
+        symbol: "none",
+        lineStyle: { color: ct.muted, type: "dashed", width: 1.5 },
+        data: lineData,
+      },
+      {
+        type: "scatter",
+        data: fit.points.map((pt) => ({
+          value: [pt.growth_pct, pt.forward_pe],
+          symbol: pt.is_target ? "diamond" : "circle",
+          symbolSize: pt.is_target ? 16 : 11,
+          itemStyle: { color: pt.is_target ? ct.spot : ct.primary, borderColor: ct.diamondStroke, borderWidth: 1.2 },
+          label: { show: true, position: "top", formatter: pt.ticker, color: pt.is_target ? ct.spot : ct.text, fontSize: 11.5, fontWeight: pt.is_target ? 700 : 500 },
+          meta: pt,
+        })),
+      },
+    ],
+  }, true);
+
+  const basisTxt = fit.growth_basis === "forward_next_y" ? L("全部为前瞻 +1Y 增速", "all forward +1Y growth") : L("含 TTM 增速回退（* 为 +1Y）", "mixed with TTM fallback (* = +1Y)");
+  fitNote.textContent = L(
+    `回归拟合（n=${fit.n}）：PE = ${fit.slope >= 0 ? "+" : ""}${fit.slope.toFixed(3)} × 增速(%) + ${fit.intercept.toFixed(2)} · R² = ${fit.r2 != null ? fit.r2.toFixed(3) : "N/A"} · 口径：${basisTxt}。点在虚线下方代表相对增速估值更便宜。`,
+    `OLS fit (n=${fit.n}): PE = ${fit.slope >= 0 ? "+" : ""}${fit.slope.toFixed(3)} × Growth(%) + ${fit.intercept.toFixed(2)} · R² = ${fit.r2 != null ? fit.r2.toFixed(3) : "N/A"} · Basis: ${basisTxt}. Points below the dashed line trade cheaper relative to growth.`
+  );
 }
 
 function renderSotpEditor(d) {
@@ -2075,6 +2276,8 @@ function bindEvents() {
     state.charts.football && state.charts.football.resize();
     state.charts.finRev && state.charts.finRev.resize();
     state.charts.finMargin && state.charts.finMargin.resize();
+    state.charts.peerGrowth && state.charts.peerGrowth.resize();
+    state.charts.recTrend && state.charts.recTrend.resize();
   });
 
   // Periodic auto-theme check every 5 minutes when in `auto` mode
@@ -2113,6 +2316,12 @@ function bindEvents() {
     document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
     btn.classList.add("active");
     $(tid).classList.add("active");
+    if (tid === "tabValuation") {
+      setTimeout(() => {
+        state.charts.peerGrowth && state.charts.peerGrowth.resize();
+        state.charts.recTrend && state.charts.recTrend.resize();
+      }, 40);
+    }
     if (tid === "tabFinancials") {
       setTimeout(() => {
         state.charts.finRev && state.charts.finRev.resize();
