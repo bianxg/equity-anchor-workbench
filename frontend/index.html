@@ -173,6 +173,7 @@
               <button id="btnSavePeers" class="btn btn-sm btn-primary" type="button" data-en="Save Peers &amp; Recalc">保存同行并重算</button>
             </div>
           </div>
+          <div id="peersActionStatus" style="margin-bottom:8px;"></div>
           <div id="peersStatsNote" class="muted" style="font-size:13px; margin-bottom:10px;"></div>
           <div class="table-wrap">
             <table id="peersTable">
@@ -205,6 +206,7 @@
               <button id="btnSaveSotp" class="btn btn-sm btn-primary" type="button" data-en="Save &amp; Overlay">保存并叠加</button>
             </div>
           </div>
+          <div id="sotpActionStatus" style="margin-bottom:8px;"></div>
           <div class="muted" style="font-size:13px; margin-bottom:10px;" data-en="For multi-segment giants (AMZN / GOOGL / MSFT / BABA), enter segment metrics ($M) and Low/Mid/High multiples; net debt is deducted automatically.">
             针对多业务巨头（如 AMZN / GOOGL / MSFT / BABA），按分部录入指标（百万美元）及低/中/高倍数，自动扣除净债务并除以稀释股数。
           </div>
@@ -306,6 +308,10 @@
             <button id="btnGenerateEarningsLLM" class="btn btn-sm btn-warn" type="button" data-en="✨ Generate via Local LLM" title="调用本机 OPENAI_API_KEY 一键生成并存档结构化财报对比卡片" data-en-title="Generate and archive structured earnings card via configured local OPENAI_API_KEY">✨ 本机 LLM 一键生成</button>
           </div>
         </div>
+        <div class="muted" style="font-size:13px; padding:7px 11px; border-radius:8px; background:var(--bg-subcard); border:1px solid var(--border); margin-bottom:10px;" data-en="Workflow: ① Fetch Official 8-K → ② Fetch Transcript via Actor (optionally switch to a prior quarter to backfill) → ③ Click Generate via Local LLM, or Build Prompt, copy to any AI, and paste back → ④ Archive 2 quarters and click Toggle Compare below.">
+          使用流程：① 点「📥 拉取最新官方 8-K」→ ② 点「🎙 Actor 获取电话会」（可在下拉框先切历史季补录上季）→ ③ 点「✨ 本机 LLM 一键生成」，或点「📋 生成防幻觉财报 Prompt」复制给外部 AI 再粘贴回填 → ④ 存档两季后点下方「⇄ 切换并排对比」。
+        </div>
+        <div id="earningsActionStatus" style="margin-bottom:8px;"></div>
         <div id="earningsDraftMeta" style="margin-bottom:10px;"></div>
         <div class="table-wrap" id="earningsSurpriseWrap" style="margin-bottom:12px;"></div>
 
@@ -314,8 +320,20 @@
             展开/收起：电话会原文粘贴 · 防幻觉 Prompt · 外部 AI 结果回填
           </summary>
           <div style="margin-bottom:10px;">
-            <label class="muted" style="display:block; font-size:13px; margin-bottom:4px;" data-en="Optional: Paste Earnings Call Transcript or CFO Commentary (for verbatim margin / CapEx / demand quotes)">可选：粘贴业绩电话会逐字稿 (Transcript) 或管理层补充原文（供精确摘录利润率 / CapEx / 需求原话）</label>
-            <textarea id="earningsTranscriptInput" class="prompt-preview" style="min-height:90px;" placeholder="可选粘贴 Earnings Call Transcript / CFO Commentary 原文..." data-en-ph="Optional: paste Earnings Call Transcript or CFO Commentary..."></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <label for="earningsTranscriptInput" class="muted" style="font-size:13px;" data-en="Optional: Paste Earnings Call Transcript or auto-fetch structured slices via Apify Actor">可选：粘贴业绩电话会逐字稿，或点击右侧通过 Apify Actor 自动获取精选切片（利润率 / CapEx / 需求 / Q&amp;A / QoQ）</label>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <select id="earningsTranscriptQuarter" style="padding:4px 8px; font-size:12.5px; display:none;" title="在已缓存的近几季电话会之间切换（切换历史季度可快速补录上季卡片用于跨两季并排对比）" data-en-title="Switch among cached transcript quarters (pick a prior quarter to backfill cards for side-by-side comparison)"></select>
+                <select id="earningsTranscriptMode" style="padding:4px 8px; font-size:12.5px;" title="选择 Actor 拉取粒度：精选切片最适合直接喂给财报对比 Prompt；完整原文包含全部发言逐字稿" data-en-title="Choose Actor extraction depth: AI Research Slices are optimized for the earnings prompt; Full Transcript fetches all turns">
+                  <option value="slices" data-en="AI Slices (6 Topics + Q&amp;A + QoQ, Recommended)">精选切片（6主题+Q&amp;A+QoQ · 推荐）</option>
+                  <option value="full" data-en="Full Transcript (All Speaker Turns)">完整原文（全量逐字稿）</option>
+                </select>
+                <button id="btnFetchTranscript" class="btn btn-sm btn-primary" type="button" data-en="🎙 Fetch via Actor" title="调用 sec-earnings-call-transcripts Actor 获取近两季电话会（优先读本地缓存）" data-en-title="Fetch recent 2 quarters of earnings transcripts via sec-earnings-call-transcripts Actor (uses local cache when fresh)">🎙 Actor 获取电话会</button>
+                <button id="btnForceTranscript" class="btn btn-sm" type="button" data-en="↻ Refresh" title="忽略本地缓存，强制重新调用 Actor 拉取近两季电话会" data-en-title="Bypass local cache and re-run the Actor for the latest 2 quarters">↻ 强刷</button>
+              </div>
+            </div>
+            <div id="earningsTranscriptMeta" style="margin-bottom:6px;"></div>
+            <textarea id="earningsTranscriptInput" class="prompt-preview" style="min-height:110px;" placeholder="可点击上方「🎙 Actor 获取电话会」自动填入精选切片/原文，或手工粘贴 Earnings Call Transcript / CFO Commentary..." data-en-ph="Click 'Fetch via Actor' above to auto-fill structured slices/transcript, or paste Earnings Call Transcript / CFO Commentary manually..."></textarea>
           </div>
           <div class="grid-2" style="margin-bottom:0;">
             <div>
@@ -365,6 +383,7 @@
             <button id="btnSyncAllEco" class="btn btn-sm" type="button" data-en="🌐 Sync All Watchlist" title="同步 SQLite 观察池中所有标的的上下游与竞品生态" data-en-title="Sync ecosystem radar for every ticker in your SQLite watchlist">🌐 同步全部观察池</button>
           </div>
         </div>
+        <div id="ecoActionStatus" style="margin-bottom:10px;"></div>
 
         <details style="margin-bottom:14px;">
           <summary style="cursor:pointer; font-weight:700; color:var(--cyan); margin-bottom:8px;" data-en="⚙️ Edit Ecosystem Graph (Suppliers / Customers / Competitors / TW Monthly Rev Codes)">
@@ -449,7 +468,7 @@
 
     <!-- Tab 6: Prompt Builder & Manual AI Notes -->
     <section id="tabPrompt" class="tab-pane">
-      <div class="grid-2">
+      <div class="prompt-grid">
         <div class="panel">
           <div class="panel-head">
             <h2 data-en="Anti-Hallucination Prompt Workshop (Copy or Optional Local LLM)">防幻觉 Prompt 拼装工坊（手工复制 / 可选本机 LLM）</h2>
@@ -460,6 +479,7 @@
               <button id="btnGeneratePromptLLM" class="btn btn-sm btn-warn" type="button" data-en="✨ Generate via Local LLM" title="可选：调用本机 OPENAI_API_KEY 一键生成分析并自动存档" data-en-title="Optional: generate and archive research analysis via local OPENAI_API_KEY">✨ 本机 LLM 一键生成</button>
             </div>
           </div>
+          <div id="promptLlmStatus" style="margin-bottom:10px;"></div>
           <div style="display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; font-size:13.5px; align-items:center;">
             <select id="promptTemplate">
               <option value="decision" data-en="Deep Investment Decision &amp; Valuation">深度投资决策与估值锚定</option>
@@ -478,16 +498,21 @@
           <textarea id="promptOutput" class="prompt-preview" placeholder="点击「生成 Prompt」自动拼装所有精确数据源..." data-en-ph="Click 'Build Prompt' to assemble verified structured data..."></textarea>
         </div>
 
-        <div class="panel">
+        <div class="panel" style="display:flex; flex-direction:column;">
           <div class="panel-head">
             <h2 data-en="External AI Analysis Archive">外部 AI 分析结果回填存档</h2>
             <button id="btnSaveNote" class="btn btn-sm btn-primary" type="button" data-en="💾 Save to Archive">💾 保存到标的档案</button>
           </div>
           <input id="noteTitle" type="text" placeholder="分析标题（如：2026-Q4 深度建仓评估）" data-en-ph="Note title (e.g., Q4 2026 Deep Entry Assessment)" style="width:100%; margin-bottom:9px;" />
-          <textarea id="noteResponse" class="prompt-preview" style="min-height:185px; margin-bottom:14px;" placeholder="将外部 AI（ChatGPT / Claude / Gemini）的分析回复粘贴到此处保存归档..." data-en-ph="Paste external AI analysis (ChatGPT / Gemini / etc.) here to archive..."></textarea>
-          <h3 style="color:var(--cyan); margin-bottom:9px;" data-en="Archived AI Notes">历史 AI 分析存档</h3>
-          <div id="notesList" style="max-height:360px; overflow-y:auto;"></div>
+          <textarea id="noteResponse" class="prompt-preview" style="min-height:240px; flex:1;" placeholder="将外部 AI（ChatGPT / Claude / Gemini）的分析回复粘贴到此处保存归档..." data-en-ph="Paste external AI analysis (ChatGPT / Gemini / etc.) here to archive..."></textarea>
         </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 data-en="Archived AI Notes">历史 AI 分析存档</h2>
+        </div>
+        <div id="notesList"></div>
       </div>
     </section>
   </main>

@@ -17,7 +17,18 @@ const state = {
   llmConfigured: false,
   llmModel: "",
   earningsDraft: null,
+  earningsTranscript: null,
+  transcriptFetching: false,
+  transcriptTimer: null,
+  earningsLlmGenerating: false,
+  earningsLlmTimer: null,
+  promptLlmGenerating: false,
+  promptLlmTimer: null,
+  globalLoadingTimer: null,
+  ecoSyncing: false,
   earningsCards: [],
+  aiNotes: [],
+  noteRawIds: new Set(),
   compareMode: false,
   ecosystem: null,
   stockReqSeq: 0,
@@ -385,7 +396,17 @@ async function apiJson(url, opts = {}) {
 }
 
 function showLoading(msg) {
-  $("loadingText").textContent = msg;
+  if (state.globalLoadingTimer) {
+    clearInterval(state.globalLoadingTimer);
+    state.globalLoadingTimer = null;
+  }
+  const startMs = Date.now();
+  const update = () => {
+    const sec = Math.floor((Date.now() - startMs) / 1000);
+    $("loadingText").textContent = sec > 0 ? `${msg} (${sec}s)` : msg;
+  };
+  update();
+  state.globalLoadingTimer = setInterval(update, 1000);
   $("loadingBar").classList.add("show");
   ["btnAnalyze", "btnRefreshSpot", "btnRefreshMarket", "btnRefreshAll"].forEach((id) => {
     $(id).disabled = true;
@@ -393,10 +414,59 @@ function showLoading(msg) {
 }
 
 function hideLoading() {
+  if (state.globalLoadingTimer) {
+    clearInterval(state.globalLoadingTimer);
+    state.globalLoadingTimer = null;
+  }
   $("loadingBar").classList.remove("show");
   ["btnAnalyze", "btnRefreshSpot", "btnRefreshMarket", "btnRefreshAll"].forEach((id) => {
     $(id).disabled = false;
   });
+}
+
+/**
+ * Unified inline progress indicator for long-running buttons:
+ * disables controls, ticks elapsed seconds on both the clicked button and an inline
+ * spinner banner right next to the control, and restores cleanly on finish.
+ */
+function startInlineTask({ btn, disableEls = [], statusEl = null, busyLabel = "处理中", statusText = "" }) {
+  const startMs = Date.now();
+  const origLabel = btn ? btn.textContent : "";
+  const allEls = [btn, ...disableEls].filter(Boolean);
+  allEls.forEach((el) => {
+    el.disabled = true;
+  });
+  const render = (sec) => {
+    if (btn) btn.textContent = `⏳ ${busyLabel}… ${sec}s`;
+    if (statusEl && statusText) {
+      statusEl.innerHTML =
+        `<div class="inline-loading-bar"><div class="spinner"></div><span>${esc(statusText)} <strong>${sec}s</strong></span></div>`;
+    }
+  };
+  render(0);
+  const timer = setInterval(() => {
+    render(Math.floor((Date.now() - startMs) / 1000));
+  }, 1000);
+  let stopped = false;
+  return {
+    elapsedStr: () => ((Date.now() - startMs) / 1000).toFixed(1),
+    stop: (restoreLabel = origLabel) => {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(timer);
+      allEls.forEach((el) => {
+        el.disabled = false;
+      });
+      if (btn) btn.textContent = restoreLabel;
+    },
+    finishBanner: (msg, kind = "ok") => {
+      if (!statusEl) return;
+      const cls = kind === "err" ? "banner-err" : kind === "warn" ? "banner-warn" : "banner-ok";
+      statusEl.innerHTML = msg
+        ? `<div class="banner ${cls}" style="margin:0;padding:7px 10px;font-size:12.5px;">${esc(msg)}</div>`
+        : "";
+    },
+  };
 }
 
 async function copyTextToClipboard(text, sourceEl = null) {
@@ -644,11 +714,26 @@ async function loadStock(ticker, refreshMode = "auto") {
     $("promptOutput").value = "";
     $("promptStats").textContent = "";
     $("earningsPromptOutput").value = "";
+    resetTranscriptFetchUi();
+    resetInlineLlmUi();
+    $("earningsTranscriptInput").value = "";
+    $("earningsTranscriptMeta").innerHTML = "";
+    const qSel = $("earningsTranscriptQuarter");
+    if (qSel) {
+      qSel.innerHTML = "";
+      qSel.style.display = "none";
+    }
+    $("earningsActionStatus").innerHTML = "";
+    $("promptLlmStatus").innerHTML = "";
+    if ($("peersActionStatus")) $("peersActionStatus").innerHTML = "";
+    if ($("sotpActionStatus")) $("sotpActionStatus").innerHTML = "";
+    if ($("ecoActionStatus")) $("ecoActionStatus").innerHTML = "";
     renderAll();
     loadWatchlist();
     loadNotes(sym);
     loadEarningsCards(sym);
     loadCachedEarningsDraft(sym);
+    loadCachedEarningsTranscript(sym);
     loadEcosystem(sym);
   } catch (err) {
     if (err.name === "AbortError") return;
@@ -1977,6 +2062,302 @@ const GUIDE_CHANGE_ZH = {
   none: "未披露/无变动",
 };
 
+const TRANSCRIPT_COVERAGE_META = {
+  full_transcript: { cls: "b-ok", zh: "完整电话会", en: "Full Transcript" },
+  prepared_remarks_only: { cls: "b-info", zh: "仅管理层陈述", en: "Prepared Remarks Only" },
+  press_release_only: { cls: "b-warn", zh: "SEC 新闻稿兜底", en: "SEC Release Fallback" },
+  not_found: { cls: "b-warn", zh: "未找到电话会", en: "Not Found" },
+  error: { cls: "b-err", zh: "拉取异常", en: "Error" },
+};
+
+const QOQ_TONE_META = {
+  more_confident: { cls: "b-ok", zh: "QoQ 语气更自信 ▲", en: "QoQ Tone: More Confident ▲" },
+  stable: { cls: "b-info", zh: "QoQ 语气平稳 ●", en: "QoQ Tone: Stable ●" },
+  more_cautious: { cls: "b-warn", zh: "QoQ 语气转谨慎 ▼", en: "QoQ Tone: More Cautious ▼" },
+  more_uncertain: { cls: "b-err", zh: "QoQ 不确定性上升 ▼", en: "QoQ Tone: More Uncertain ▼" },
+};
+
+function renderTranscriptQuarterSelector(tr) {
+  const sel = $("earningsTranscriptQuarter");
+  if (!sel) return;
+  const list = (tr && Array.isArray(tr.quarters_available)) ? tr.quarters_available : [];
+  if (!list.length) {
+    sel.innerHTML = "";
+    sel.style.display = "none";
+    return;
+  }
+  sel.innerHTML = list
+    .map((q) => {
+      const tag = q.is_latest ? L("最新", "Latest") : L("历史", "Prior");
+      const dtBit = q.call_date ? ` · ${q.call_date}` : "";
+      return `<option value="${esc(q.quarter_key)}">${esc(q.fiscal_quarter)} (${tag}${esc(dtBit)})</option>`;
+    })
+    .join("");
+  if (tr.selected_quarter_key) {
+    sel.value = tr.selected_quarter_key;
+  }
+  sel.style.display = "inline-block";
+}
+
+function getSelectedTranscriptContext() {
+  const tr = state.earningsTranscript;
+  if (!tr || tr.status === "not_cached" || tr.is_latest_quarter !== false) {
+    return {
+      target_quarter: null,
+      target_period_end: null,
+      target_call_date: null,
+      is_historical_quarter: false,
+    };
+  }
+  return {
+    target_quarter: tr.fiscal_quarter || tr.selected_quarter_key || null,
+    target_period_end: tr.period_end || null,
+    target_call_date: tr.call_date || tr.filing_date || null,
+    is_historical_quarter: true,
+  };
+}
+
+async function loadCachedEarningsTranscript(ticker, quarterKey = null) {
+  if (!quarterKey) state.earningsTranscript = null;
+  const metaEl = $("earningsTranscriptMeta");
+  if (!metaEl) return;
+  try {
+    const mode = $("earningsTranscriptMode") ? $("earningsTranscriptMode").value : "slices";
+    const qs = new URLSearchParams({
+      cached_only: "true",
+      mode,
+      lang: I18N.getLang(),
+    });
+    if (quarterKey) qs.set("quarter_key", quarterKey);
+    const r = await fetch(
+      `/api/stock/${encodeURIComponent(ticker)}/earnings/transcript?${qs.toString()}`
+    );
+    if (!r.ok) return;
+    const tr = await r.json();
+    if (state.data && state.data.ticker !== ticker) return;
+    if (tr && tr.status !== "not_cached" && tr.paste_text) {
+      state.earningsTranscript = tr;
+      if ($("earningsTranscriptMode") && tr.mode) {
+        $("earningsTranscriptMode").value = tr.mode;
+      }
+      renderTranscriptQuarterSelector(tr);
+      $("earningsTranscriptInput").value = tr.paste_text;
+      const switchNote = quarterKey
+        ? L(
+            `已切换至 ${tr.fiscal_quarter || quarterKey}（${tr.is_latest_quarter ? "最新季" : "历史季度补录模式 · 已隔离最新季 8-K"}，${tr.paste_text.length.toLocaleString()} 字符）。`,
+            `Switched to ${tr.fiscal_quarter || quarterKey} (${tr.is_latest_quarter ? "Latest quarter" : "Historical backfill mode · latest 8-K isolated"}, ${tr.paste_text.length.toLocaleString()} chars).`
+          )
+        : "";
+      renderEarningsTranscriptMeta(tr, switchNote);
+      return;
+    }
+  } catch (err) {
+    console.warn("loadCachedEarningsTranscript failed", err);
+  }
+  if (!quarterKey) {
+    renderTranscriptQuarterSelector(null);
+    metaEl.innerHTML = "";
+  }
+}
+
+function resetTranscriptFetchUi() {
+  if (state.transcriptTimer) {
+    clearInterval(state.transcriptTimer);
+    state.transcriptTimer = null;
+  }
+  state.transcriptFetching = false;
+  const btnFetch = $("btnFetchTranscript");
+  const btnForce = $("btnForceTranscript");
+  const selMode = $("earningsTranscriptMode");
+  const selQ = $("earningsTranscriptQuarter");
+  if (btnFetch) {
+    btnFetch.disabled = false;
+    btnFetch.textContent = L("🎙 Actor 获取电话会", "🎙 Fetch via Actor");
+  }
+  if (btnForce) {
+    btnForce.disabled = false;
+    btnForce.textContent = L("↻ 强刷", "↻ Refresh");
+  }
+  if (selMode) {
+    selMode.disabled = false;
+  }
+  if (selQ) {
+    selQ.disabled = false;
+  }
+}
+
+async function fetchEarningsTranscript(force = false) {
+  if (!state.data || state.transcriptFetching) return;
+  const sym = state.data.ticker;
+  const mode = $("earningsTranscriptMode") ? $("earningsTranscriptMode").value : "slices";
+  const modeLabel = mode === "full"
+    ? L("完整逐字稿", "full transcript")
+    : L("AI 精选切片（6主题 + Q&A + QoQ）", "AI research slices (6 topics + Q&A + QoQ)");
+
+  const btnFetch = $("btnFetchTranscript");
+  const btnForce = $("btnForceTranscript");
+  const selMode = $("earningsTranscriptMode");
+  const selQ = $("earningsTranscriptQuarter");
+  const metaEl = $("earningsTranscriptMeta");
+  const activeBtn = force ? btnForce : btnFetch;
+  const startMs = Date.now();
+
+  state.transcriptFetching = true;
+  if (btnFetch) btnFetch.disabled = true;
+  if (btnForce) btnForce.disabled = true;
+  if (selMode) selMode.disabled = true;
+  if (selQ) selQ.disabled = true;
+
+  const renderInFlight = (elapsedSec) => {
+    if (activeBtn) {
+      activeBtn.textContent = force
+        ? L(`⏳ 强刷中… ${elapsedSec}s`, `⏳ Refreshing… ${elapsedSec}s`)
+        : L(`⏳ 获取中… ${elapsedSec}s`, `⏳ Fetching… ${elapsedSec}s`);
+    }
+    if (metaEl) {
+      const actionTxt = force
+        ? L(
+            `已启动强刷：跳过本地缓存，正在调用 Apify 云端 Actor 拉取 ${sym} 最新电话会${modeLabel}（约 10–30 秒）…`,
+            `Force refresh started: bypassing local cache and running Apify Actor for ${sym} ${modeLabel} (~10–30s)…`
+          )
+        : L(
+            `已启动获取：正在拉取 ${sym} 电话会${modeLabel}（优先读本地缓存，未命中则调用 Apify 云端 Actor，约 10–30 秒）…`,
+            `Fetch started: loading ${sym} ${modeLabel} (local cache first, otherwise Apify Actor ~10–30s)…`
+          );
+      metaEl.innerHTML =
+        `<div class="inline-loading-bar">` +
+        `<div class="spinner"></div>` +
+        `<span>${esc(actionTxt)} <strong>${elapsedSec}s</strong></span>` +
+        `</div>`;
+    }
+  };
+
+  renderInFlight(0);
+  state.transcriptTimer = setInterval(() => {
+    const sec = Math.floor((Date.now() - startMs) / 1000);
+    renderInFlight(sec);
+  }, 1000);
+
+  showLoading(
+    `[${sym}] ${L(
+      `正在通过 Apify Actor 获取电话会${modeLabel}（预计 10–30 秒，命中缓存将秒级返回）...`,
+      `Fetching earnings call ${modeLabel} via Apify Actor (~10–30s; instant if cached)...`
+    )}`
+  );
+  try {
+    const tr = await apiJson(
+      `/api/stock/${encodeURIComponent(sym)}/earnings/transcript/fetch?lang=${encodeURIComponent(I18N.getLang())}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode,
+          force,
+          quarters: 2,
+          max_tokens: 5000,
+        }),
+      }
+    );
+    if (state.data && state.data.ticker !== sym) return;
+    const elapsedStr = ((Date.now() - startMs) / 1000).toFixed(1);
+    state.earningsTranscript = tr;
+    renderTranscriptQuarterSelector(tr);
+    if (tr.paste_text) {
+      $("earningsTranscriptInput").value = tr.paste_text;
+    }
+    const qCnt = (tr.quarters_available || []).length;
+    const qHint = qCnt >= 2
+      ? L(`（已缓存近 ${qCnt} 季，可在上方下拉框切换历史季补录卡片）`, ` (${qCnt} quarters cached; switch in dropdown above to backfill prior quarter)`)
+      : "";
+    const statusNote = tr.paste_text
+      ? tr.cache_hit
+        ? L(
+            `✓ 已从本地缓存秒级加载 ${sym} ${tr.fiscal_quarter || ""} 电话会${mode === "full" ? "完整原文" : "精选切片"}（${tr.paste_text.length.toLocaleString()} 字符，耗时 ${elapsedStr}s，未消耗 Apify 调用）${qHint}。`,
+            `✓ Loaded ${sym} ${tr.fiscal_quarter || ""} ${mode === "full" ? "full transcript" : "AI slices"} from local cache (${tr.paste_text.length.toLocaleString()} chars, ${elapsedStr}s, 0 Apify calls)${qHint}.`
+          )
+        : L(
+            `✓ 已通过 Apify Actor 拉取完成并写入本地缓存（${sym} ${tr.fiscal_quarter || ""} · ${tr.paste_text.length.toLocaleString()} 字符 · 耗时 ${elapsedStr}s）${qHint}。`,
+            `✓ Fetched via Apify Actor and cached locally (${sym} ${tr.fiscal_quarter || ""} · ${tr.paste_text.length.toLocaleString()} chars · ${elapsedStr}s)${qHint}.`
+          )
+      : "";
+    renderEarningsTranscriptMeta(tr, statusNote);
+    if (tr.warnings && tr.warnings.length) {
+      showAlert(tr.warnings, "warn");
+    } else if (statusNote) {
+      showAlert([statusNote], "ok");
+    }
+  } catch (err) {
+    if (state.data && state.data.ticker === sym) {
+      const errMsg = `${L("通过 Actor 获取电话会失败：", "Failed to fetch transcript via Actor: ")}${err.message}`;
+      if (metaEl) {
+        metaEl.innerHTML = `<div class="banner banner-err" style="margin:0;padding:8px 10px;font-size:12.5px;">${esc(errMsg)}</div>`;
+      }
+      showAlert([errMsg], "err");
+    }
+  } finally {
+    resetTranscriptFetchUi();
+    hideLoading();
+  }
+}
+
+function renderEarningsTranscriptMeta(tr, statusNote = "") {
+  const metaEl = $("earningsTranscriptMeta");
+  if (!metaEl) return;
+  if (!tr || tr.status === "not_cached") {
+    metaEl.innerHTML = "";
+    return;
+  }
+  const bits = [];
+  const cov = TRANSCRIPT_COVERAGE_META[tr.coverage_level] || TRANSCRIPT_COVERAGE_META.not_found;
+  bits.push(`<span class="badge ${cov.cls}">🎙 ${esc(L(cov.zh, cov.en))}</span>`);
+  if (tr.is_latest_quarter === false) {
+    bits.push(
+      `<span class="badge b-warn" title="${esc(L("生成 Prompt 或一键生成卡片时，将自动屏蔽最新季 8-K 原文以防串季", "Latest quarter 8-K press release is automatically isolated when generating a historical card"))}">🕒 ${L("历史季补录（防串季）", "Historical Backfill")}</span>`
+    );
+  }
+  if (tr.fiscal_quarter) {
+    bits.push(`<span class="badge b-info">${esc(tr.fiscal_quarter)}${tr.call_date ? ` · ${esc(tr.call_date)}` : ""}</span>`);
+  } else if (tr.call_date) {
+    bits.push(`<span class="badge b-info">${esc(tr.call_date)}</span>`);
+  }
+  if (tr.primary_source) {
+    bits.push(`<span class="badge">${L("来源", "Source")}: ${esc(tr.primary_source)}</span>`);
+  }
+  if (tr.word_count) {
+    const qaBit = tr.qa_exchange_count ? ` · ${tr.qa_exchange_count} ${L("轮问答", "Q&A")}` : "";
+    bits.push(`<span class="badge">${tr.word_count.toLocaleString()} ${L("词", "words")}${qaBit}</span>`);
+  }
+  if (tr.llm_pack_tokens && tr.mode === "slices") {
+    bits.push(`<span class="badge b-info">~${tr.llm_pack_tokens.toLocaleString()} tokens</span>`);
+  }
+  if (tr.sec_aligned) {
+    bits.push(`<span class="badge b-ok">${L("SEC 8-K 已对齐", "SEC 8-K Aligned")}</span>`);
+  }
+  if (tr.qoq_tone_verdict && QOQ_TONE_META[tr.qoq_tone_verdict]) {
+    const tm = QOQ_TONE_META[tr.qoq_tone_verdict];
+    bits.push(`<span class="badge ${tm.cls}">${esc(L(tm.zh, tm.en))}</span>`);
+  }
+  if (tr.fetched_at) {
+    bits.push(
+      `<span class="badge ${tr.cache_hit ? "b-ok" : "b-info"}">${tr.cache_hit ? L("本地缓存", "Cached") : L("刚刚拉取", "Fetched")} · ${esc(tr.fetched_at.slice(0, 16).replace("T", " "))} UTC</span>`
+    );
+  }
+  const srcUrl = safeUrl(tr.transcript_url);
+  if (srcUrl) {
+    bits.push(
+      `<a class="badge b-info" href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">🔗 ${L("查看原文链接", "Source Link")}</a>`
+    );
+  }
+  let html = `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${bits.join("")}</div>`;
+  if (statusNote) {
+    html += `<div class="banner banner-ok" style="margin-top:6px;margin-bottom:0;padding:7px 10px;font-size:12.5px;">${esc(statusNote)}</div>`;
+  }
+  if (tr.warnings && tr.warnings.length) {
+    html += `<div class="banner banner-warn" style="margin-top:6px;margin-bottom:0;padding:8px 10px;font-size:12.5px;">${esc(tr.warnings.join("；"))}</div>`;
+  }
+  metaEl.innerHTML = html;
+}
+
 async function loadCachedEarningsDraft(ticker) {
   state.earningsDraft = null;
   try {
@@ -1995,19 +2376,81 @@ async function loadCachedEarningsDraft(ticker) {
   $("earningsSurpriseWrap").innerHTML = "";
 }
 
+function resetInlineLlmUi() {
+  if (state.earningsLlmTimer) {
+    clearInterval(state.earningsLlmTimer);
+    state.earningsLlmTimer = null;
+  }
+  if (state.promptLlmTimer) {
+    clearInterval(state.promptLlmTimer);
+    state.promptLlmTimer = null;
+  }
+  state.earningsLlmGenerating = false;
+  state.promptLlmGenerating = false;
+  const eBtn = $("btnGenerateEarningsLLM");
+  if (eBtn) {
+    eBtn.disabled = !state.llmConfigured;
+    eBtn.textContent = L("✨ 本机 LLM 一键生成", "✨ Generate via Local LLM");
+  }
+  const pBtn = $("btnGeneratePromptLLM");
+  if (pBtn) {
+    pBtn.disabled = !state.llmConfigured;
+    pBtn.textContent = L("✨ 本机 LLM 一键生成", "✨ Generate via Local LLM");
+  }
+  const dBtn = $("btnFetchDraft");
+  if (dBtn) {
+    dBtn.disabled = false;
+    dBtn.textContent = L("📥 拉取最新官方 8-K", "📥 Fetch Official 8-K");
+  }
+}
+
 async function fetchEarningsDraft(force = false) {
   if (!state.data) return;
   const sym = state.data.ticker;
+  const btn = $("btnFetchDraft");
+  const statusEl = $("earningsActionStatus");
+  const startMs = Date.now();
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = L("⏳ 拉取中…", "⏳ Fetching…");
+  }
+  if (statusEl) {
+    statusEl.innerHTML =
+      `<div class="inline-loading-bar"><div class="spinner"></div><span>${esc(
+        L(
+          `正在拉取 ${sym} SEC 官方 8-K/6-K 财报新闻稿与业绩预期差…`,
+          `Fetching official SEC 8-K/6-K press release & surprises for ${sym}…`
+        )
+      )}</span></div>`;
+  }
   showLoading(`[${sym}] 正在拉取 SEC 官方 8-K/6-K 财报新闻稿与盈利预期差...`);
   try {
     const r = await fetch(`/api/stock/${encodeURIComponent(sym)}/earnings/draft?force=${force}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}（如刚更新代码请重启 uvicorn）`);
     const draft = await r.json();
+    if (state.data && state.data.ticker !== sym) return;
+    const elapsedStr = ((Date.now() - startMs) / 1000).toFixed(1);
     state.earningsDraft = draft;
     renderEarningsDraft(draft);
+    if (statusEl) {
+      statusEl.innerHTML = `<div class="banner banner-ok" style="margin:0;padding:7px 10px;font-size:12.5px;">${esc(
+        L(
+          `✓ 已拉取 ${sym} 官方财报草稿并保存至本地（耗时 ${elapsedStr}s）。`,
+          `✓ Fetched and cached ${sym} official earnings draft (${elapsedStr}s).`
+        )
+      )}</div>`;
+    }
   } catch (err) {
-    showAlert([`拉取官方财报草稿失败：${err.message}`], "err");
+    const msg = `${L("拉取官方财报草稿失败：", "Failed to fetch official earnings draft: ")}${err.message}`;
+    if (statusEl) {
+      statusEl.innerHTML = `<div class="banner banner-err" style="margin:0;padding:7px 10px;font-size:12.5px;">${esc(msg)}</div>`;
+    }
+    showAlert([msg], "err");
   } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = L("📥 拉取最新官方 8-K", "📥 Fetch Official 8-K");
+    }
     hideLoading();
   }
 }
@@ -2068,6 +2511,17 @@ function renderEarningsDraft(draft) {
 async function buildEarningsPrompt() {
   if (!state.data) return;
   const sym = state.data.ticker;
+  const ctx = getSelectedTranscriptContext();
+  const statusEl = $("earningsActionStatus");
+  const task = startInlineTask({
+    btn: $("btnBuildEarningsPrompt"),
+    statusEl,
+    busyLabel: L("拼装中", "Building"),
+    statusText: L(
+      `正在拼装 ${sym}${ctx.is_historical_quarter && ctx.target_quarter ? ` ${ctx.target_quarter}` : ""} 防幻觉财报对比 Prompt（如未缓存 8-K 将先自动拉取）…`,
+      `Building anti-hallucination earnings prompt for ${sym} (fetching 8-K if not cached)…`
+    ),
+  });
   showLoading(`[${sym}] ${L("正在拼装防幻觉财报对比 Prompt...", "Building anti-hallucination earnings prompt...")}`);
   try {
     const res = await apiJson(`/api/stock/${encodeURIComponent(sym)}/earnings/prompt?lang=${encodeURIComponent(I18N.getLang())}`, {
@@ -2076,22 +2530,65 @@ async function buildEarningsPrompt() {
       body: JSON.stringify({
         transcript_text: $("earningsTranscriptInput").value,
         force_refresh_draft: false,
+        ...ctx,
       }),
     });
+    if (state.data && state.data.ticker !== sym) return;
     state.earningsDraft = res.draft;
     renderEarningsDraft(res.draft);
     $("earningsPromptOutput").value = res.prompt_markdown || "";
+    task.finishBanner(
+      ctx.is_historical_quarter
+        ? L(
+            `✓ 已拼装 ${sym} ${ctx.target_quarter} 历史季防幻觉 Prompt（已隔离最新季 8-K，${res.char_count.toLocaleString()} 字符，耗时 ${task.elapsedStr()}s）。`,
+            `✓ Built historical earnings prompt for ${sym} ${ctx.target_quarter} (latest 8-K isolated, ${res.char_count.toLocaleString()} chars, ${task.elapsedStr()}s).`
+          )
+        : L(
+            `✓ 已拼装 ${sym} 最新季防幻觉 Prompt（${res.char_count.toLocaleString()} 字符${res.has_prev_baseline ? ` · 已内嵌上季基线 ${res.prev_quarter_label}` : ""}，耗时 ${task.elapsedStr()}s）。`,
+            `✓ Built latest earnings prompt for ${sym} (${res.char_count.toLocaleString()} chars${res.has_prev_baseline ? ` · embedded prior baseline ${res.prev_quarter_label}` : ""}, ${task.elapsedStr()}s).`
+          ),
+      "ok"
+    );
   } catch (err) {
-    showAlert([`${L("生成财报 Prompt 失败：", "Failed to build earnings prompt: ")}${err.message}`], "err");
+    const errMsg = `${L("生成财报 Prompt 失败：", "Failed to build earnings prompt: ")}${err.message}`;
+    task.finishBanner(errMsg, "err");
+    showAlert([errMsg], "err");
   } finally {
+    task.stop(L("📋 生成防幻觉财报 Prompt", "📋 Build Earnings Prompt"));
     hideLoading();
   }
 }
 
 async function generateEarningsCardViaLLM() {
-  if (!state.data) return;
+  if (!state.data || state.earningsLlmGenerating) return;
   const sym = state.data.ticker;
-  showLoading(`[${sym}] ${L(`正在调用本机 LLM (${state.llmModel || "OpenAI"}) 生成财报对比卡片（约 10–30 秒）...`, `Generating earnings card via local LLM (${state.llmModel || "OpenAI"}, ~10–30s)...`)}`);
+  const ctx = getSelectedTranscriptContext();
+  const btn = $("btnGenerateEarningsLLM");
+  const statusEl = $("earningsActionStatus");
+  const modelName = state.llmModel || "OpenAI";
+  const startMs = Date.now();
+
+  state.earningsLlmGenerating = true;
+  if (btn) btn.disabled = true;
+
+  const qTag = ctx.is_historical_quarter && ctx.target_quarter ? ` ${ctx.target_quarter}` : "";
+  const renderGenerating = (sec) => {
+    if (btn) btn.textContent = L(`⏳ 生成中… ${sec}s`, `⏳ Generating… ${sec}s`);
+    if (statusEl) {
+      const txt = L(
+        `已启动本机 LLM（${modelName}）：正在生成 ${sym}${qTag} 结构化财报对比卡片并自动存档（通常 10–35 秒）…`,
+        `Local LLM (${modelName}) running: generating and archiving structured earnings card for ${sym}${qTag} (~10–35s)…`
+      );
+      statusEl.innerHTML =
+        `<div class="inline-loading-bar"><div class="spinner"></div><span>${esc(txt)} <strong>${sec}s</strong></span></div>`;
+    }
+  };
+  renderGenerating(0);
+  state.earningsLlmTimer = setInterval(() => {
+    renderGenerating(Math.floor((Date.now() - startMs) / 1000));
+  }, 1000);
+
+  showLoading(`[${sym}] ${L(`正在调用本机 LLM (${modelName}) 生成财报对比卡片（约 10–30 秒）...`, `Generating earnings card via local LLM (${modelName}, ~10–30s)...`)}`);
   try {
     const res = await apiJson(`/api/stock/${encodeURIComponent(sym)}/earnings/generate-llm?lang=${encodeURIComponent(I18N.getLang())}`, {
       method: "POST",
@@ -2099,18 +2596,44 @@ async function generateEarningsCardViaLLM() {
       body: JSON.stringify({
         transcript_text: $("earningsTranscriptInput").value,
         force_refresh_draft: false,
+        ...ctx,
       }),
     });
+    if (state.data && state.data.ticker !== sym) return;
+    const elapsedStr = ((Date.now() - startMs) / 1000).toFixed(1);
     const msgs = [
-      `已通过本机 LLM (${res.model_used}) 生成并存档 ${sym} 财报对比卡片！` +
-        (res.parse_warning ? `（JSON 未完全规范，已按 Markdown 存档）` : ""),
+      L(
+        `✓ 已通过本机 LLM (${res.model_used}) 生成并存档 ${sym} 财报对比卡片（耗时 ${elapsedStr}s，请查看下方已存档卡片）！` +
+          (res.parse_warning ? "（JSON 未完全规范，已按 Markdown 存档）" : ""),
+        `✓ Generated and archived ${sym} earnings card via local LLM (${res.model_used}, ${elapsedStr}s). See archived cards below.` +
+          (res.parse_warning ? " (Saved as Markdown fallback)" : "")
+      ),
     ];
     if (res.duplicate_warning) msgs.push(res.duplicate_warning);
+    const cls = res.duplicate_warning ? "banner-warn" : "banner-ok";
+    if (statusEl) {
+      statusEl.innerHTML = `<div class="banner ${cls}" style="margin:0;padding:8px 10px;font-size:12.5px;">${esc(msgs.join(" "))}</div>`;
+    }
     showAlert(msgs, res.duplicate_warning ? "warn" : "ok");
     await loadEarningsCards(sym);
   } catch (err) {
-    showAlert([`本机 LLM 生成失败（可改用手工复制 Prompt 模式）：${err.message}`], "err");
+    if (state.data && state.data.ticker === sym) {
+      const errMsg = `${L("本机 LLM 生成失败（可改用手工复制 Prompt 模式）：", "Local LLM generation failed (use manual Prompt copy instead): ")}${err.message}`;
+      if (statusEl) {
+        statusEl.innerHTML = `<div class="banner banner-err" style="margin:0;padding:8px 10px;font-size:12.5px;">${esc(errMsg)}</div>`;
+      }
+      showAlert([errMsg], "err");
+    }
   } finally {
+    if (state.earningsLlmTimer) {
+      clearInterval(state.earningsLlmTimer);
+      state.earningsLlmTimer = null;
+    }
+    state.earningsLlmGenerating = false;
+    if (btn) {
+      btn.disabled = !state.llmConfigured;
+      btn.textContent = L("✨ 本机 LLM 一键生成", "✨ Generate via Local LLM");
+    }
     hideLoading();
   }
 }
@@ -2120,17 +2643,18 @@ async function savePastedEarningsCard() {
   const raw = $("earningsCardPasteInput").value.trim();
   if (!raw) return;
   const sym = state.data.ticker;
+  const ctx = getSelectedTranscriptContext();
   try {
     const res = await apiJson(`/api/stock/${encodeURIComponent(sym)}/earnings/cards`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         raw_content: raw,
-        fiscal_quarter: $("earningsQuarterOverride").value.trim(),
-        period_end: state.earningsDraft?.period_end || null,
-        report_date: state.earningsDraft?.filing_date || null,
+        fiscal_quarter: $("earningsQuarterOverride").value.trim() || (ctx.is_historical_quarter ? (ctx.target_quarter || "") : ""),
+        period_end: ctx.is_historical_quarter ? ctx.target_period_end : (state.earningsDraft?.period_end || null),
+        report_date: ctx.is_historical_quarter ? ctx.target_call_date : (state.earningsDraft?.filing_date || null),
         prompt_snapshot: $("earningsPromptOutput").value,
-        source_accession: state.earningsDraft?.accession || null,
+        source_accession: ctx.is_historical_quarter ? null : (state.earningsDraft?.accession || null),
       }),
     });
     $("earningsCardPasteInput").value = "";
@@ -2306,42 +2830,87 @@ async function loadEcosystem(ticker) {
   }
 }
 
-async function syncEcosystemCurrent(force = false) {
-  if (!state.data) return;
+async function syncEcosystemCurrent(force = false, triggerBtn = null) {
+  if (!state.data || state.ecoSyncing) return;
   const sym = state.data.ticker;
+  state.ecoSyncing = true;
+  const activeBtn = triggerBtn || $("btnSyncEco");
+  const otherBtns = [$("btnSyncEco"), $("btnSyncAllEco"), $("btnSaveEcoMap")].filter((el) => el && el !== activeBtn);
+  const task = startInlineTask({
+    btn: activeBtn,
+    disableEls: otherBtns,
+    statusEl: $("ecoActionStatus"),
+    busyLabel: L("同步中", "Syncing"),
+    statusText: L(
+      `已启动同步：正在抓取 ${sym} 上下游与竞争对手新闻、Seeking Alpha RSS、近期 SEC 财报摘要及中文标题（约 10–30 秒）…`,
+      `Sync started: fetching ${sym} supply-chain & competitor news, Seeking Alpha RSS, and SEC filings (~10–30s)…`
+    ),
+  });
   showLoading(`[${sym}] 正在抓取上下游与竞争对手新闻、Seeking Alpha RSS、近期 SEC 财报摘要及中文标题...`);
   try {
     const r = await fetch(`/api/stock/${encodeURIComponent(sym)}/ecosystem/sync?force=${force}`, { method: "POST" });
     if (!r.ok) throw new Error(`HTTP ${r.status}（请确认后端 uvicorn 已重启加载 Phase 2 路由）`);
     const res = await r.json();
-    showAlert([
-      `${sym} 生态同步完成：覆盖 ${res.related_count} 家关联公司，新增 ${res.inserted} 条，去重跳过 ${res.skipped} 条，自动清理过期未标星 ${res.pruned_unstarred} 条（当前保留窗口 ${res.effective_retention_days} 天）。`,
-    ], "ok");
+    const okMsg = L(
+      `✓ ${sym} 生态同步完成（耗时 ${task.elapsedStr()}s）：覆盖 ${res.related_count} 家关联公司，新增 ${res.inserted} 条，去重跳过 ${res.skipped} 条，自动清理过期未标星 ${res.pruned_unstarred} 条（当前保留窗口 ${res.effective_retention_days} 天）。`,
+      `✓ ${sym} ecosystem synced (${task.elapsedStr()}s): ${res.related_count} companies, +${res.inserted} new, ${res.skipped} skipped, ${res.pruned_unstarred} expired pruned (${res.effective_retention_days}d window).`
+    );
+    task.finishBanner(okMsg, "ok");
+    showAlert([okMsg], "ok");
     await loadEcosystem(sym);
   } catch (err) {
-    showAlert([`生态同步失败：${err.message}`], "err");
+    const errMsg = `${L("生态同步失败：", "Ecosystem sync failed: ")}${err.message}`;
+    task.finishBanner(errMsg, "err");
+    showAlert([errMsg], "err");
   } finally {
+    state.ecoSyncing = false;
+    task.stop(
+      activeBtn === $("btnSaveEcoMap")
+        ? L("💾 保存图谱并立即同步", "💾 Save Graph & Sync")
+        : L("🔄 手动同步当前标的", "🔄 Sync Current Ticker")
+    );
     hideLoading();
   }
 }
 
 async function syncEcosystemAllWatchlist() {
+  if (state.ecoSyncing) return;
+  state.ecoSyncing = true;
+  const task = startInlineTask({
+    btn: $("btnSyncAllEco"),
+    disableEls: [$("btnSyncEco"), $("btnSaveEcoMap")],
+    statusEl: $("ecoActionStatus"),
+    busyLabel: L("全量同步", "Syncing All"),
+    statusText: L(
+      "已启动观察池全量同步：正在依次抓取全部观察池标的的上下游与竞品生态（通常 30–120 秒，请耐心等待）…",
+      "Full watchlist sync started: fetching supply-chain & competitor updates for every watchlist ticker (~30–120s)…"
+    ),
+  });
   showLoading("正在同步观察池中全部标的的上下游与竞品生态（请稍候）...");
   try {
     const r = await fetch("/api/ecosystem/sync-watchlist", { method: "POST" });
     if (!r.ok) throw new Error(`HTTP ${r.status}（请确认后端 uvicorn 已重启）`);
     const res = await r.json();
-    showAlert([`已完成 ${res.synced_count} 个观察池标的的生态动态同步！`], "ok");
+    const okMsg = L(
+      `✓ 已完成 ${res.synced_count} 个观察池标的的生态动态同步（耗时 ${task.elapsedStr()}s）！`,
+      `✓ Synced ecosystem updates for ${res.synced_count} watchlist tickers (${task.elapsedStr()}s).`
+    );
+    task.finishBanner(okMsg, "ok");
+    showAlert([okMsg], "ok");
     if (state.data) await loadEcosystem(state.data.ticker);
   } catch (err) {
-    showAlert([`全量同步失败：${err.message}`], "err");
+    const errMsg = `${L("全量同步失败：", "Watchlist sync failed: ")}${err.message}`;
+    task.finishBanner(errMsg, "err");
+    showAlert([errMsg], "err");
   } finally {
+    state.ecoSyncing = false;
+    task.stop(L("🌐 同步全部观察池", "🌐 Sync All Watchlist"));
     hideLoading();
   }
 }
 
 async function saveEcosystemMap() {
-  if (!state.data) return;
+  if (!state.data || state.ecoSyncing) return;
   const parseList = (id) =>
     $(id)
       .value.split(/[\s,]+/)
@@ -2353,15 +2922,22 @@ async function saveEcosystemMap() {
     competitors: parseList("ecoCompetitors"),
     taiwan_supply_codes: parseList("ecoTaiwanCodes"),
   };
+  const btn = $("btnSaveEcoMap");
+  if (btn) btn.disabled = true;
   try {
     await apiJson(`/api/stock/${encodeURIComponent(state.data.ticker)}/ecosystem/map`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    await syncEcosystemCurrent(true);
+    await syncEcosystemCurrent(true, btn);
   } catch (err) {
-    showAlert([`保存生态图谱失败：${err.message}`], "err");
+    if (btn) btn.disabled = false;
+    const errMsg = `${L("保存生态图谱失败：", "Failed to save ecosystem graph: ")}${err.message}`;
+    if ($("ecoActionStatus")) {
+      $("ecoActionStatus").innerHTML = `<div class="banner banner-err" style="margin:0;padding:7px 10px;font-size:12.5px;">${esc(errMsg)}</div>`;
+    }
+    showAlert([errMsg], "err");
   }
 }
 
@@ -2488,6 +3064,7 @@ function renderEcosystem(eco) {
 
 async function buildPrompt() {
   if (!state.data) return;
+  const sym = state.data.ticker;
   const params = getQueryOptions();
   const body = {
     template: $("promptTemplate").value,
@@ -2500,21 +3077,38 @@ async function buildPrompt() {
     quarters_count: 8,
     custom_focus: $("promptCustomFocus").value,
   };
+  const task = startInlineTask({
+    btn: $("btnBuildPrompt"),
+    statusEl: $("promptLlmStatus"),
+    busyLabel: L("生成中", "Building"),
+    statusText: L(`正在汇总 ${sym} 全景数据拼装防幻觉 Prompt…`, `Building anti-hallucination Prompt for ${sym}…`),
+  });
   try {
-    const res = await apiJson(`/api/stock/${encodeURIComponent(state.data.ticker)}/prompt?${params.toString()}`, {
+    const res = await apiJson(`/api/stock/${encodeURIComponent(sym)}/prompt?${params.toString()}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     $("promptOutput").value = res.prompt_markdown || "";
     $("promptStats").textContent = L(`${res.char_count} 字符 · 约 ${res.approx_tokens} tokens`, `${res.char_count} chars · ~${res.approx_tokens} tokens`);
+    task.finishBanner(
+      L(
+        `✓ 已生成 ${sym} 防幻觉 Prompt（${res.char_count.toLocaleString()} 字符 · 约 ${res.approx_tokens.toLocaleString()} tokens，耗时 ${task.elapsedStr()}s）。`,
+        `✓ Prompt built for ${sym} (${res.char_count.toLocaleString()} chars · ~${res.approx_tokens.toLocaleString()} tokens, ${task.elapsedStr()}s).`
+      ),
+      "ok"
+    );
   } catch (err) {
-    showAlert([`${L("生成 Prompt 失败：", "Failed to build prompt: ")}${err.message}`], "err");
+    const errMsg = `${L("生成 Prompt 失败：", "Failed to build prompt: ")}${err.message}`;
+    task.finishBanner(errMsg, "err");
+    showAlert([errMsg], "err");
+  } finally {
+    task.stop(L("生成 Prompt", "Build Prompt"));
   }
 }
 
 async function generatePromptAnalysisViaLLM() {
-  if (!state.data) return;
+  if (!state.data || state.promptLlmGenerating) return;
   const sym = state.data.ticker;
   const params = getQueryOptions();
   if (state.data.is_demo) params.set("demo", "true");
@@ -2531,11 +3125,33 @@ async function generatePromptAnalysisViaLLM() {
     title: $("noteTitle").value.trim(),
   };
   const btn = $("btnGeneratePromptLLM");
+  const statusEl = $("promptLlmStatus");
+  const modelName = state.llmModel || "OpenAI";
+  const startMs = Date.now();
+
+  state.promptLlmGenerating = true;
   if (btn) btn.disabled = true;
+
+  const renderGenerating = (sec) => {
+    if (btn) btn.textContent = L(`⏳ 生成中… ${sec}s`, `⏳ Generating… ${sec}s`);
+    if (statusEl) {
+      const txt = L(
+        `已启动本机 LLM（${modelName}）：正在生成 ${sym} 深度投研分析并自动存档（通常 10–40 秒）…`,
+        `Local LLM (${modelName}) running: generating and archiving research note for ${sym} (~10–40s)…`
+      );
+      statusEl.innerHTML =
+        `<div class="inline-loading-bar"><div class="spinner"></div><span>${esc(txt)} <strong>${sec}s</strong></span></div>`;
+    }
+  };
+  renderGenerating(0);
+  state.promptLlmTimer = setInterval(() => {
+    renderGenerating(Math.floor((Date.now() - startMs) / 1000));
+  }, 1000);
+
   showLoading(
     `[${sym}] ${L(
-      `正在调用本机 LLM (${state.llmModel || "OpenAI"}) 生成深度分析并存档（约 10–40 秒）...`,
-      `Generating and archiving research analysis via local LLM (${state.llmModel || "OpenAI"}, ~10–40s)...`
+      `正在调用本机 LLM (${modelName}) 生成深度分析并存档（约 10–40 秒）...`,
+      `Generating and archiving research analysis via local LLM (${modelName}, ~10–40s)...`
     )}`
   );
   try {
@@ -2544,64 +3160,315 @@ async function generatePromptAnalysisViaLLM() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
+    if (state.data && state.data.ticker !== sym) return;
+    const elapsedStr = ((Date.now() - startMs) / 1000).toFixed(1);
     $("promptOutput").value = res.prompt_markdown || "";
     $("promptStats").textContent = L(
       `${res.char_count} 字符 · 约 ${res.approx_tokens} tokens`,
       `${res.char_count} chars · ~${res.approx_tokens} tokens`
     );
     $("noteTitle").value = "";
-    showAlert(
-      [
-        L(
-          `已通过本机 LLM (${res.model_used}) 生成并存档 ${sym} 深度分析，可在右侧「历史 AI 分析存档」查看。`,
-          `Generated and archived ${sym} research analysis via local LLM (${res.model_used}). See Archived AI Notes on the right.`
-        ),
-      ],
-      "ok"
+    const okMsg = L(
+      `✓ 已通过本机 LLM (${res.model_used}) 生成并存档 ${sym} 深度分析（耗时 ${elapsedStr}s），请在下方「历史 AI 分析存档」查看。`,
+      `✓ Generated and archived ${sym} research analysis via local LLM (${res.model_used}, ${elapsedStr}s). See Archived AI Notes below.`
     );
+    if (statusEl) {
+      statusEl.innerHTML = `<div class="banner banner-ok" style="margin:0;padding:8px 10px;font-size:12.5px;">${esc(okMsg)}</div>`;
+    }
+    showAlert([okMsg], "ok");
     await loadNotes(sym);
   } catch (err) {
-    showAlert(
-      [
-        `${L(
-          "本机 LLM 生成失败（可改用「一键复制」手工粘贴给外部 AI）：",
-          "Local LLM generation failed (you can still copy the prompt manually): "
-        )}${err.message}`,
-      ],
-      "err"
-    );
+    if (state.data && state.data.ticker === sym) {
+      const errMsg = `${L(
+        "本机 LLM 生成失败（可改用「一键复制」手工粘贴给外部 AI）：",
+        "Local LLM generation failed (you can still copy the prompt manually): "
+      )}${err.message}`;
+      if (statusEl) {
+        statusEl.innerHTML = `<div class="banner banner-err" style="margin:0;padding:8px 10px;font-size:12.5px;">${esc(errMsg)}</div>`;
+      }
+      showAlert([errMsg], "err");
+    }
   } finally {
+    if (state.promptLlmTimer) {
+      clearInterval(state.promptLlmTimer);
+      state.promptLlmTimer = null;
+    }
+    state.promptLlmGenerating = false;
+    if (btn) {
+      btn.disabled = !state.llmConfigured;
+      btn.textContent = L("✨ 本机 LLM 一键生成", "✨ Generate via Local LLM");
+    }
     hideLoading();
-    if (btn) btn.disabled = !state.llmConfigured;
   }
 }
 
 async function loadNotes(ticker) {
   try {
     const list = await apiJson(`/api/stock/${encodeURIComponent(ticker)}/notes`);
-    const box = $("notesList");
-    if (!list.length) {
-      box.innerHTML = `<div class="muted" style="font-size:13.5px;">${L("暂无已存档的外部 AI 分析记录。", "No archived AI analysis notes yet.")}</div>`;
-      return;
-    }
-    box.innerHTML = list
-      .map(
-        (n) => `<div class="note-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong>${esc(n.title)}</strong>
-            <span style="display:flex;gap:6px;align-items:center;">
-              <span class="badge">${esc(n.template_type)} · ${esc(n.created_at.slice(0, 16).replace("T", " "))}</span>
-              <button class="btn btn-sm" onclick="deleteNote(${n.id})">删</button>
-            </span>
-          </div>
-          <pre>${esc(n.ai_response_md)}</pre>
-        </div>`
-      )
-      .join("");
+    state.aiNotes = Array.isArray(list) ? list : [];
+    renderNotes();
   } catch (err) {
     console.warn("loadNotes failed", err);
   }
 }
+
+function renderInlineMd(rawText) {
+  const codeSpans = [];
+  let s = String(rawText || "").replace(/`([^`\n]+)`/g, (_, code) => {
+    const idx = codeSpans.length;
+    codeSpans.push(`<code>${esc(code)}</code>`);
+    return `\u0000CODE${idx}\u0000`;
+  });
+
+  // Escape all raw HTML before applying whitelisted Markdown inline rules
+  s = esc(s);
+
+  // Links: [label](url) with strict http(s) protocol validation
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
+    const clean = safeUrl(url);
+    if (!clean) return label;
+    return `<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  });
+
+  // Bold + Italic, Bold, Italic, Strikethrough
+  s = s.replace(/\*\*\*([^*\n]+)\*\*\*/g, "<strong><em>$1</em></strong>");
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/__([^_\n]+)__/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+  s = s.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
+
+  // Restore protected inline code spans
+  s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeSpans[Number(idx)] || "");
+  return s;
+}
+
+function renderMarkdownSafe(mdText) {
+  const src = String(mdText || "").replace(/\r\n?/g, "\n");
+  if (!src.trim()) return "";
+
+  // Extract fenced code blocks first so their contents stay verbatim and escaped
+  const codeBlocks = [];
+  const withPlaceholders = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    const idx = codeBlocks.length;
+    const langCls = lang ? ` class="lang-${esc(lang)}"` : "";
+    codeBlocks.push(`<pre class="md-code"><code${langCls}>${esc(code.replace(/\n$/, ""))}</code></pre>`);
+    return `\n\u0000FENCE${idx}\u0000\n`;
+  });
+
+  const lines = withPlaceholders.split("\n");
+  const out = [];
+  let i = 0;
+
+  const splitTableRow = (line) => {
+    let trimmed = line.trim();
+    if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+    if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
+    return trimmed.split("|").map((c) => c.trim());
+  };
+  const isTableSep = (line) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // Fenced code block placeholder
+    const fenceMatch = trimmed.match(/^\u0000FENCE(\d+)\u0000$/);
+    if (fenceMatch) {
+      out.push(codeBlocks[Number(fenceMatch[1])] || "");
+      i += 1;
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(\*{3,}|-{3,}|_{3,})$/.test(trimmed)) {
+      out.push("<hr />");
+      i += 1;
+      continue;
+    }
+
+    // Headings h1 - h4
+    const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      const level = hMatch[1].length;
+      out.push(`<h${level}>${renderInlineMd(hMatch[2].replace(/\s+#+\s*$/, ""))}</h${level}>`);
+      i += 1;
+      continue;
+    }
+
+    // GFM Table
+    if (trimmed.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const headers = splitTableRow(line);
+      const aligns = splitTableRow(lines[i + 1]).map((cell) => {
+        if (cell.startsWith(":") && cell.endsWith(":")) return "center";
+        if (cell.endsWith(":")) return "right";
+        return "left";
+      });
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        bodyRows.push(splitTableRow(lines[i]));
+        i += 1;
+      }
+      const thead = headers
+        .map((h, idx) => `<th style="text-align:${aligns[idx] || "left"};">${renderInlineMd(h)}</th>`)
+        .join("");
+      const tbody = bodyRows
+        .map(
+          (row) =>
+            `<tr>${headers
+              .map((_, idx) => `<td style="text-align:${aligns[idx] || "left"};">${renderInlineMd(row[idx] ?? "")}</td>`)
+              .join("")}</tr>`
+        )
+        .join("");
+      out.push(`<div class="table-wrap"><table><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>`);
+      continue;
+    }
+
+    // Blockquote
+    if (/^>\s?/.test(trimmed)) {
+      const bqLines = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        bqLines.push(lines[i].trim().replace(/^>\s?/, ""));
+        i += 1;
+      }
+      out.push(`<blockquote>${bqLines.map((l) => renderInlineMd(l)).join("<br />")}</blockquote>`);
+      continue;
+    }
+
+    // Unordered list
+    if (/^[-*+]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+        items.push(`<li>${renderInlineMd(lines[i].replace(/^\s*[-*+]\s+/, ""))}</li>`);
+        i += 1;
+      }
+      out.push(`<ul>${items.join("")}</ul>`);
+      continue;
+    }
+
+    // Ordered list
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        items.push(`<li>${renderInlineMd(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`);
+        i += 1;
+      }
+      out.push(`<ol>${items.join("")}</ol>`);
+      continue;
+    }
+
+    // Paragraph (coalesce contiguous plain lines)
+    const pLines = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^\u0000FENCE\d+\u0000$/.test(lines[i].trim()) &&
+      !/^(#{1,4})\s+/.test(lines[i].trim()) &&
+      !/^(\*{3,}|-{3,}|_{3,})$/.test(lines[i].trim()) &&
+      !/^>\s?/.test(lines[i].trim()) &&
+      !/^\s*[-*+]\s+/.test(lines[i]) &&
+      !/^\s*\d+\.\s+/.test(lines[i]) &&
+      !(lines[i].includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1]))
+    ) {
+      pLines.push(renderInlineMd(lines[i].trim()));
+      i += 1;
+    }
+    if (pLines.length) {
+      out.push(`<p>${pLines.join("<br />")}</p>`);
+    }
+  }
+
+  return out.join("\n");
+}
+
+function renderNotes() {
+  const list = state.aiNotes || [];
+  const box = $("notesList");
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = `<div class="muted" style="font-size:13.5px;">${L("暂无已存档的外部 AI 分析记录。", "No archived AI analysis notes yet.")}</div>`;
+    return;
+  }
+  box.innerHTML = list
+    .map((n) => {
+      const showRaw = state.noteRawIds.has(n.id);
+      const bodyHtml = showRaw
+        ? `<pre>${esc(n.ai_response_md)}</pre>`
+        : `<div class="md-preview">${renderMarkdownSafe(n.ai_response_md)}</div>`;
+      return `<div class="note-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong>${esc(n.title)}</strong>
+          <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="badge">${esc(n.template_type)} · ${esc(n.created_at.slice(0, 16).replace("T", " "))}</span>
+            <button class="btn btn-sm" type="button" onclick="toggleNoteViewMode(${n.id})">${showRaw ? L("👁 MD 预览", "👁 Preview") : L("</> 源码", "</> Raw")}</button>
+            <button class="btn btn-sm" type="button" onclick="copyNoteMarkdown(${n.id}, this)">${L("📋 一键复制", "📋 Copy")}</button>
+            <button class="btn btn-sm" type="button" onclick="downloadNoteMarkdown(${n.id})">${L("⬇ 下载 .md", "⬇ Download .md")}</button>
+            <button class="btn btn-sm" type="button" onclick="deleteNote(${n.id})">${L("删", "Del")}</button>
+          </span>
+        </div>
+        ${bodyHtml}
+      </div>`;
+    })
+    .join("");
+}
+
+window.toggleNoteViewMode = function (noteId) {
+  if (state.noteRawIds.has(noteId)) {
+    state.noteRawIds.delete(noteId);
+  } else {
+    state.noteRawIds.add(noteId);
+  }
+  renderNotes();
+};
+
+window.copyNoteMarkdown = async function (noteId, btnEl) {
+  const note = (state.aiNotes || []).find((n) => n.id === noteId);
+  if (!note) return;
+  const txt = note.ai_response_md || "";
+  if (!txt) return;
+  const ok = await copyTextToClipboard(txt);
+  if (ok) {
+    if (btnEl) {
+      const orig = L("📋 一键复制", "📋 Copy");
+      btnEl.textContent = L("✓ 已复制", "✓ Copied");
+      setTimeout(() => {
+        btnEl.textContent = orig;
+      }, 1600);
+    }
+  } else {
+    showAlert(
+      [L("当前浏览器限制自动写入剪贴板，请使用「⬇ 下载 .md」或手动选中文本复制。", "Clipboard write blocked by browser; use 'Download .md' or select text manually.")],
+      "warn"
+    );
+  }
+};
+
+window.downloadNoteMarkdown = function (noteId) {
+  const note = (state.aiNotes || []).find((n) => n.id === noteId);
+  if (!note) return;
+  const sym = (note.ticker || state.data?.ticker || "STOCK").toUpperCase();
+  const datePart = (note.created_at || "").slice(0, 10) || "note";
+  const safeTitle = String(note.title || note.template_type || "analysis")
+    .replace(/[\\/:*?"<>|\s]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+  const filename = `${sym}_${datePart}_${safeTitle || "analysis"}.md`;
+  const body = (note.ai_response_md || "").trim();
+  const header = `<!-- Ticker: ${sym} | Template: ${note.template_type || ""} | Saved: ${note.created_at || ""} -->\n`;
+  const content = body.startsWith("#") ? `${header}${body}\n` : `# ${note.title || `${sym} AI Analysis`}\n\n${header}\n${body}\n`;
+  const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 window.deleteNote = async function (noteId) {
   try {
@@ -2722,7 +3589,12 @@ function bindEvents() {
     renderWatchlist();
     if (state.ecosystem) renderEcosystem(state.ecosystem);
     if (state.earningsDraft) renderEarningsDraft(state.earningsDraft);
+    if (state.earningsTranscript) {
+      renderTranscriptQuarterSelector(state.earningsTranscript);
+      renderEarningsTranscriptMeta(state.earningsTranscript);
+    }
     if (state.earningsCards.length) renderEarningsCards();
+    if (state.aiNotes.length) renderNotes();
     if (state.data) {
       await loadStock(state.data.ticker, "auto");
     }
@@ -2825,19 +3697,40 @@ function bindEvents() {
   // Save custom peers
   $("btnSavePeers").addEventListener("click", async () => {
     if (!state.data) return;
+    const sym = state.data.ticker;
     const peers = $("peersEditInput")
       .value.split(/[\s,]+/)
       .map((s) => s.trim().toUpperCase())
       .filter(Boolean);
+    const task = startInlineTask({
+      btn: $("btnSavePeers"),
+      statusEl: $("peersActionStatus"),
+      busyLabel: L("重算中", "Recalculating"),
+      statusText: L(
+        `正在保存 ${sym} 同行列表并拉取最新同行倍数重算可比估值（约 5–15 秒）…`,
+        `Saving ${sym} peer list and refreshing peer multiples (~5–15s)…`
+      ),
+    });
     try {
-      await apiJson(`/api/stock/${encodeURIComponent(state.data.ticker)}/peers`, {
+      await apiJson(`/api/stock/${encodeURIComponent(sym)}/peers`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ peers }),
       });
-      loadStock(state.data.ticker, "market");
+      await loadStock(sym, "market");
+      task.finishBanner(
+        L(
+          `✓ 已保存同行列表（${peers.length ? peers.join(", ") : "恢复默认"}）并刷新可比估值（耗时 ${task.elapsedStr()}s）。`,
+          `✓ Saved peer list (${peers.length ? peers.join(", ") : "default"}) and refreshed comps (${task.elapsedStr()}s).`
+        ),
+        "ok"
+      );
     } catch (err) {
-      showAlert([`保存同行失败：${err.message}`], "err");
+      const errMsg = `${L("保存同行失败：", "Failed to save peers: ")}${err.message}`;
+      task.finishBanner(errMsg, "err");
+      showAlert([errMsg], "err");
+    } finally {
+      task.stop(L("保存同行并重算", "Save Peers & Recalc"));
     }
   });
 
@@ -2845,6 +3738,7 @@ function bindEvents() {
   $("btnAddSotpRow").addEventListener("click", () => appendSotpRow());
   $("btnSaveSotp").addEventListener("click", async () => {
     if (!state.data) return;
+    const sym = state.data.ticker;
     const rows = Array.from($("sotpTable").querySelectorAll("tbody tr"));
     const segments = rows
       .map((tr) => {
@@ -2860,20 +3754,44 @@ function bindEvents() {
         };
       })
       .filter((s) => s.name && !Number.isNaN(s.metric_value_musd));
+    const task = startInlineTask({
+      btn: $("btnSaveSotp"),
+      statusEl: $("sotpActionStatus"),
+      busyLabel: L("计算中", "Saving"),
+      statusText: L(`正在保存 ${sym} SOTP 分部模型并重绘足球场图…`, `Saving ${sym} SOTP model and updating Football Field…`),
+    });
     try {
-      await apiJson(`/api/stock/${encodeURIComponent(state.data.ticker)}/sotp`, {
+      await apiJson(`/api/stock/${encodeURIComponent(sym)}/sotp`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ segments, notes: $("sotpNotes").value.trim() }),
       });
-      loadStock(state.data.ticker, "auto");
+      await loadStock(sym, "auto");
+      task.finishBanner(
+        L(
+          `✓ 已保存 ${segments.length} 个 SOTP 分部并叠加至上方足球场图（耗时 ${task.elapsedStr()}s）。`,
+          `✓ Saved ${segments.length} SOTP segments and overlaid on the Football Field (${task.elapsedStr()}s).`
+        ),
+        "ok"
+      );
     } catch (err) {
-      showAlert([`保存 SOTP 失败：${err.message}`], "err");
+      const errMsg = `${L("保存 SOTP 失败：", "Failed to save SOTP: ")}${err.message}`;
+      task.finishBanner(errMsg, "err");
+      showAlert([errMsg], "err");
+    } finally {
+      task.stop(L("保存并叠加", "Save & Overlay"));
     }
   });
 
   // Phase 2: Earnings Comparison Card events
   $("btnFetchDraft").addEventListener("click", () => fetchEarningsDraft(true));
+  $("btnFetchTranscript").addEventListener("click", () => fetchEarningsTranscript(false));
+  $("btnForceTranscript").addEventListener("click", () => fetchEarningsTranscript(true));
+  $("earningsTranscriptQuarter").addEventListener("change", () => {
+    if (!state.data) return;
+    const qk = $("earningsTranscriptQuarter").value;
+    if (qk) loadCachedEarningsTranscript(state.data.ticker, qk);
+  });
   $("btnBuildEarningsPrompt").addEventListener("click", buildEarningsPrompt);
   $("btnGenerateEarningsLLM").addEventListener("click", generateEarningsCardViaLLM);
   $("btnSaveEarningsCard").addEventListener("click", savePastedEarningsCard);
