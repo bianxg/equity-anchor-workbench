@@ -11,6 +11,7 @@ Combines:
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import re
@@ -18,6 +19,7 @@ from typing import Any
 
 import httpx
 
+from backend.clients.apify_client import ApifyActorClient, ApifyClientError
 from backend.clients.edgar_press_client import EdgarPressClient
 from backend.clients.market_client import MarketDataClient
 from backend.config import Settings
@@ -28,6 +30,8 @@ from backend.models import (
     EarningsDraftRecord,
     EarningsPromptRequest,
     EarningsSurpriseItem,
+    EarningsTranscriptQuarterSummary,
+    EarningsTranscriptResponse,
     utc_now_iso,
 )
 from backend.proxy_env import httpx_proxy_url
@@ -152,12 +156,14 @@ class EarningsCardService:
         edgar_press: EdgarPressClient,
         market_client: MarketDataClient,
         *,
+        apify_client: ApifyActorClient | None = None,
         llm_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.settings = settings
         self.db = db
         self.edgar_press = edgar_press
         self.market = market_client
+        self.apify = apify_client
         self._llm_transport = llm_transport
 
     def llm_configured(self) -> bool:
@@ -264,6 +270,301 @@ class EarningsCardService:
             warnings=warnings,
         )
 
+    @staticmethod
+    def _parse_iso_date(val: str | None) -> dt.date | None:
+        if not val or len(val) < 10:
+            return None
+        try:
+            return dt.date.fromisoformat(val[:10])
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _quarter_key_for_item(item: dict[str, Any], idx: int = 0) -> str:
+        fq = str(item.get("fiscal_quarter") or "").strip()
+        if fq:
+            return fq
+        pe = str(item.get("period_end") or "").strip()
+        if pe:
+            return pe
+        cd = str(item.get("call_date") or "").strip()
+        if cd:
+            return cd
+        return f"Q-{idx + 1}"
+
+    @staticmethod
+    def _extract_cached_items(payload: Any) -> list[dict[str, Any]]:
+        if isinstance(payload, dict):
+            if isinstance(payload.get("items"), list):
+                return [it for it in payload["items"] if isinstance(it, dict)]
+            return [payload]
+        if isinstance(payload, list):
+            return [it for it in payload if isinstance(it, dict)]
+        return []
+
+    def _find_cached_transcript_item(self, ticker: str, target_quarter: str | None) -> dict[str, Any] | None:
+        if not target_quarter:
+            return None
+        cached = self.db.get_latest_actor_cache(ticker, "transcript")
+        if not cached:
+            return None
+        tq = target_quarter.strip().lower()
+        for idx, it in enumerate(self._extract_cached_items(cached.get("payload"))):
+            key = self._quarter_key_for_item(it, idx).strip().lower()
+            fq = str(it.get("fiscal_quarter") or "").strip().lower()
+            if tq in (key, fq):
+                return it
+        return None
+
+    def _build_transcript_response(
+        self,
+        ticker: str,
+        items: list[dict[str, Any]],
+        *,
+        quarter_key: str | None,
+        mode: str,
+        output_mode: str,
+        cache_hit: bool,
+        fetched_at: str,
+        actor_run_id: str | None,
+        lang: str = "zh",
+    ) -> EarningsTranscriptResponse:
+        en = lang == "en"
+        sym = ticker.strip().upper()
+        if not items:
+            return EarningsTranscriptResponse(
+                ticker=sym,
+                status="not_found",
+                coverage_level="not_found",
+                mode="full" if mode == "full" else "slices",
+                output_mode=output_mode,
+                cache_hit=cache_hit,
+                fetched_at=fetched_at,
+                actor_run_id=actor_run_id,
+            )
+
+        selected_idx = 0
+        if quarter_key:
+            qk_norm = quarter_key.strip().lower()
+            for idx, cand in enumerate(items):
+                if self._quarter_key_for_item(cand, idx).strip().lower() == qk_norm:
+                    selected_idx = idx
+                    break
+
+        item = items[selected_idx]
+        selected_key = self._quarter_key_for_item(item, selected_idx)
+        is_latest = selected_idx == 0
+
+        quarters_available = [
+            EarningsTranscriptQuarterSummary(
+                quarter_key=self._quarter_key_for_item(it, idx),
+                fiscal_quarter=str(it.get("fiscal_quarter") or self._quarter_key_for_item(it, idx)),
+                period_end=it.get("period_end"),
+                call_date=it.get("call_date"),
+                filing_date=it.get("filing_date"),
+                coverage_level=str(it.get("coverage_level") or "not_found"),
+                primary_source=it.get("primary_source"),
+                word_count=int(it.get("word_count") or 0),
+                qa_exchange_count=int(it.get("qa_exchange_count") or 0),
+                llm_pack_tokens=int(it.get("llm_pack_tokens") or 0),
+                is_latest=(idx == 0),
+            )
+            for idx, it in enumerate(items)
+        ]
+
+        llm_pack = str(item.get("llm_context_pack") or "").strip()
+        full_text_raw = item.get("full_text")
+        full_text = str(full_text_raw).strip() if isinstance(full_text_raw, str) and full_text_raw.strip() else None
+
+        if mode == "full":
+            paste_text = full_text or llm_pack
+        else:
+            paste_text = llm_pack or full_text or ""
+
+        coverage = str(item.get("coverage_level") or "not_found")
+        status = str(item.get("status") or "ok")
+        warnings: list[str] = []
+
+        if coverage == "press_release_only":
+            warnings.append(
+                "No public earnings call transcript was found; fell back to official SEC 8-K/6-K press release slices."
+                if en
+                else "未检索到公开电话会逐字稿，已自动回退为官方 SEC 8-K/6-K 新闻稿切片；如需完整管理层问答仍可手工粘贴。"
+            )
+        elif coverage in ("not_found", "error") or not paste_text:
+            reason = str(item.get("status_reason") or "").strip()
+            warnings.append(
+                f"Actor returned no usable transcript text ({coverage}{': ' + reason if reason else ''}); please paste transcript manually."
+                if en
+                else f"Actor 未提取到可用电话会文本（{coverage}{('：' + reason) if reason else ''}），请直接手工粘贴电话会原文。"
+            )
+
+        # Only run stale-quarter date mismatch check when viewing the latest quarter
+        call_date = str(item.get("call_date") or "") or None
+        if is_latest:
+            cached_draft = self.db.get_latest_earnings_draft(sym)
+            draft_date = str((cached_draft or {}).get("filing_date") or "") or None
+            if call_date and draft_date:
+                c_dt = self._parse_iso_date(call_date)
+                d_dt = self._parse_iso_date(draft_date)
+                if c_dt and d_dt and abs((d_dt - c_dt).days) > 35:
+                    warnings.append(
+                        f"Date mismatch warning: transcript call date ({call_date}) differs from cached SEC {cached_draft.get('form', '8-K')} filing date ({draft_date}) by {abs((d_dt - c_dt).days)} days—verify whether the latest quarter's call has been published yet."
+                        if en
+                        else f"季度日期偏差提醒：电话会日期（{call_date}）与已缓存的 SEC {cached_draft.get('form', '8-K')} 披露日（{draft_date}）相差 {abs((d_dt - c_dt).days)} 天，请确认本季最新电话会是否已上线，避免混用上季纪要。"
+                    )
+
+        if mode == "full" and not full_text and llm_pack:
+            warnings.append(
+                "Full transcript text was empty for this record; filled with the structured AI research slices instead."
+                if en
+                else "该记录未包含完整逐字稿，已自动填入结构化 AI 精选切片。"
+            )
+
+        return EarningsTranscriptResponse(
+            ticker=sym,
+            selected_quarter_key=selected_key,
+            is_latest_quarter=is_latest,
+            quarters_available=quarters_available,
+            fiscal_quarter=item.get("fiscal_quarter"),
+            period_end=item.get("period_end"),
+            call_date=call_date,
+            filing_date=item.get("filing_date"),
+            status=status,
+            coverage_level=coverage,
+            primary_source=item.get("primary_source"),
+            sources_tried=[str(s) for s in (item.get("sources_tried") or [])],
+            transcript_url=item.get("transcript_url") or item.get("sec_filing_url"),
+            word_count=int(item.get("word_count") or 0),
+            qa_exchange_count=int(item.get("qa_exchange_count") or 0),
+            topic_slice_count=int(item.get("topic_slice_count") or 0),
+            llm_pack_tokens=int(item.get("llm_pack_tokens") or 0),
+            sec_aligned=bool(item.get("sec_aligned")),
+            qoq_tone_verdict=item.get("qoq_tone_verdict"),
+            mode="full" if mode == "full" else "slices",
+            output_mode=output_mode,
+            paste_text=paste_text,
+            llm_context_pack=llm_pack,
+            full_text=full_text,
+            cache_hit=cache_hit,
+            fetched_at=fetched_at,
+            actor_run_id=actor_run_id,
+            warnings=warnings,
+        )
+
+    async def get_or_fetch_transcript(
+        self,
+        ticker: str,
+        *,
+        mode: str = "slices",
+        force: bool = False,
+        cached_only: bool = False,
+        quarters: int = 2,
+        max_tokens: int = 5000,
+        quarter_key: str | None = None,
+        lang: str = "zh",
+    ) -> EarningsTranscriptResponse:
+        """Fetch or load cached earnings call transcript slices/full text via Apify Actor."""
+        en = lang == "en"
+        sym = ticker.strip().upper()
+        norm_mode = "full" if mode == "full" else "slices"
+        output_mode = "full_and_slices" if norm_mode == "full" else "slices_only"
+        params_hash = f"{norm_mode}_q{quarters}_t{max_tokens}"
+
+        cached = self.db.get_actor_cache(sym, "transcript", params_hash)
+        if cached_only and not cached:
+            # Fallback to any most-recent cached transcript mode for seamless UI auto-fill on ticker switch
+            cached = self.db.get_latest_actor_cache(sym, "transcript")
+            if cached:
+                ph = str(cached.get("params_hash") or "")
+                norm_mode = "full" if ph.startswith("full_") else "slices"
+                output_mode = "full_and_slices" if norm_mode == "full" else "slices_only"
+
+        if cached and (cached_only or (not force and cached.get("is_fresh"))):
+            items = self._extract_cached_items(cached["payload"])
+            return self._build_transcript_response(
+                sym,
+                items,
+                quarter_key=quarter_key,
+                mode=norm_mode,
+                output_mode=output_mode,
+                cache_hit=True,
+                fetched_at=cached["fetched_at"],
+                actor_run_id=cached.get("apify_run_id"),
+                lang=lang,
+            )
+
+        if cached_only:
+            return EarningsTranscriptResponse(
+                ticker=sym,
+                status="not_cached",
+                coverage_level="not_found",
+                mode=norm_mode,
+                output_mode=output_mode,
+            )
+
+        if self.apify is None:
+            raise ApifyClientError(
+                "Apify client is not initialized for transcript extraction."
+                if en
+                else "未初始化 Apify 客户端，无法调用电话会原文 Actor。"
+            )
+
+        items, run_meta = await self.apify.run_earnings_transcripts(
+            sym,
+            quarters=quarters,
+            output_mode=output_mode,
+            max_tokens=max_tokens,
+        )
+        primary = items[0] if items else {}
+        coverage = str(primary.get("coverage_level") or "not_found")
+        ttl_days = (
+            self.settings.l1_cache_ttl_days
+            if coverage in ("full_transcript", "prepared_remarks_only")
+            else 1
+        )
+        fetched_at, _ = self.db.set_actor_cache(
+            sym,
+            "transcript",
+            {"items": items},
+            params_hash=params_hash,
+            ttl_days=ttl_days,
+            latest_filing_date=primary.get("call_date") or primary.get("filing_date"),
+            cik=primary.get("cik"),
+            apify_run_id=run_meta.get("run_id"),
+        )
+        self.db.record_audit_run(
+            sym,
+            "fetch_earnings_transcript",
+            cache_layer="L1_TRANSCRIPT",
+            cache_hit=False,
+            duration_ms=int(run_meta.get("duration_ms") or 0),
+            status="ok" if coverage != "error" else "error",
+            detail={
+                "actor_id": run_meta.get("actor_id"),
+                "run_id": run_meta.get("run_id"),
+                "mode": norm_mode,
+                "output_mode": output_mode,
+                "quarters_returned": len(items),
+                "fiscal_quarter": primary.get("fiscal_quarter"),
+                "coverage_level": coverage,
+                "primary_source": primary.get("primary_source"),
+                "word_count": primary.get("word_count"),
+                "llm_pack_tokens": primary.get("llm_pack_tokens"),
+            },
+        )
+        return self._build_transcript_response(
+            sym,
+            items,
+            quarter_key=quarter_key,
+            mode=norm_mode,
+            output_mode=output_mode,
+            cache_hit=False,
+            fetched_at=fetched_at,
+            actor_run_id=run_meta.get("run_id"),
+            lang=lang,
+        )
+
     async def build_earnings_prompt(
         self,
         ticker: str,
@@ -283,14 +584,42 @@ class EarningsCardService:
             for_c["payload"] if for_c else None,
         )
 
-        # Pull previous saved earnings card as baseline for incremental comparison
-        prev_cards = self.db.list_earnings_cards(sym, limit=2)
-        prev_card = prev_cards[0] if prev_cards else None
+        # Pull previous saved earnings card as baseline for incremental comparison.
+        # In historical backfill mode, only pick a card strictly older than the target quarter.
+        all_cards = self.db.list_earnings_cards(sym, limit=12)
+        prev_card = None
+        if req.is_historical_quarter:
+            target_dt = self._parse_iso_date(req.target_period_end or req.target_call_date)
+            target_fq_norm = (req.target_quarter or "").strip().lower()
+            for cand in all_cards:
+                if target_fq_norm and cand.fiscal_quarter.strip().lower() == target_fq_norm:
+                    continue
+                cand_dt = self._parse_iso_date(cand.period_end or cand.report_date)
+                if target_dt and cand_dt and cand_dt < target_dt:
+                    prev_card = cand
+                    break
+        elif all_cards:
+            prev_card = all_cards[0]
+
+        target_banner_en = (
+            f"\n> **TARGET QUARTER (Historical Backfill Mode):** Generate the card strictly for **{req.target_quarter}** "
+            f"(period end: {req.target_period_end or 'see below'}, call date: {req.target_call_date or 'see below'}). "
+            f"Do NOT mix in figures or guidance from newer quarters.\n"
+            if req.is_historical_quarter and req.target_quarter
+            else ""
+        )
+        target_banner_zh = (
+            f"\n> **本次目标季度（历史季度补录模式）：**请严格围绕 **{req.target_quarter}**"
+            f"（期末：{req.target_period_end or '见下文'}，电话会：{req.target_call_date or '见下文'}）生成对比卡片，"
+            f"**禁止混入更新季度的业绩或指引数字**。\n"
+            if req.is_historical_quarter and req.target_quarter
+            else ""
+        )
 
         if en:
             sections: list[str] = [
                 f"# {sym} — Post-Earnings Comparison Card Generation (Strict Anti-Hallucination)",
-                "",
+                target_banner_en,
                 "You are a buy-side fundamental equity analyst. Using strictly the **verified official filings and texts below**, generate one structured post-earnings comparison card.",
                 "",
                 "**Strict Anti-Hallucination Rules:**",
@@ -306,7 +635,7 @@ class EarningsCardService:
         else:
             sections = [
                 f"# {sym} — 财报后精确对比卡片生成任务（严格防幻觉）",
-                "",
+                target_banner_zh,
                 "你是一位买方基本面研究分析师。请严格基于下方提供的**精确官方财报数据与原文**，输出一张标准化的财报后对比卡片。",
                 "",
                 "**严格防幻觉规则：**",
@@ -402,7 +731,42 @@ class EarningsCardService:
             sections.append("")
 
         # 4. Official SEC 8-K / 6-K Press Release Text
-        if draft.press_text:
+        # In historical backfill mode, do NOT inject the latest quarter's 8-K press release;
+        # use the historical quarter's own `sec_press_summary` from the cached Actor payload if available.
+        if req.is_historical_quarter:
+            hist_item = self._find_cached_transcript_item(sym, req.target_quarter)
+            sec_sum = (hist_item or {}).get("sec_press_summary") if isinstance(hist_item, dict) else None
+            if isinstance(sec_sum, dict) and sec_sum:
+                rev_txt = f"${sec_sum['revenue_m']:,.1f}M" if sec_sum.get("revenue_m") is not None else "N/A"
+                eps_txt = f"${sec_sum['eps_diluted']:.2f}" if sec_sum.get("eps_diluted") is not None else "N/A"
+                gm_txt = f"{sec_sum['gross_margin_pct']:.1f}%" if sec_sum.get("gross_margin_pct") is not None else "N/A"
+                sections.extend(
+                    [
+                        (
+                            f"## 4. Historical Quarter Official SEC Summary ({req.target_quarter} · SEC {sec_sum.get('form', '8-K')} · Filed {sec_sum.get('filing_date', 'N/A')} · {sec_sum.get('release_url', '')})"
+                            if en
+                            else f"## 四、该历史季度官方 SEC 新闻稿摘要（{req.target_quarter} · SEC {sec_sum.get('form', '8-K')} · 披露日 {sec_sum.get('filing_date', 'N/A')} · {sec_sum.get('release_url', '')}）"
+                        ),
+                        f"- {'Headline Revenue / Diluted EPS / Gross Margin' if en else '新闻稿核心数字（营收 / 稀释 EPS / 毛利率）'}: {rev_txt} / {eps_txt} / {gm_txt}",
+                    ]
+                )
+                if sec_sum.get("guidance_snippet"):
+                    sections.append(f"- {'Guidance Snippet' if en else '指引原话摘录'}: {sec_sum['guidance_snippet']}")
+                if sec_sum.get("lead_summary"):
+                    sections.append(f"- {'Lead Summary' if en else '新闻稿导语'}: {sec_sum['lead_summary']}")
+                sections.append("")
+            else:
+                sections.extend(
+                    [
+                        (
+                            f"## 4. Official SEC 8-K Press Release\n- Skipped latest quarter's 8-K press release to prevent cross-quarter contamination during **{req.target_quarter or 'historical'}** backfill. Rely on the XBRL row for that quarter and the transcript slices below."
+                            if en
+                            else f"## 四、官方 SEC 8-K 新闻稿\n- 当前为 **{req.target_quarter or '历史季度'}** 补录模式，已自动屏蔽最新季度的 8-K 新闻稿原文以防串季；请严格依据上方 XBRL 表对应季度与下方该季电话会切片生成。"
+                        ),
+                        "",
+                    ]
+                )
+        elif draft.press_text:
             sections.extend(
                 [
                     (
@@ -415,14 +779,23 @@ class EarningsCardService:
                 ]
             )
 
-        # 5. Optional User-Pasted Transcript
-        if req.transcript_text.strip():
+        # 5. Optional User-Pasted or Actor-Extracted Transcript / AI Research Slices
+        transcript_clean = req.transcript_text.strip()
+        if transcript_clean:
+            max_transcript_chars = 32000
+            clipped = transcript_clean[:max_transcript_chars]
+            if len(transcript_clean) > max_transcript_chars:
+                clipped += (
+                    f"\n\n[... truncated at {max_transcript_chars:,} chars of {len(transcript_clean):,} total ...]"
+                    if en
+                    else f"\n\n[... 原文共 {len(transcript_clean):,} 字符，已保留前 {max_transcript_chars:,} 字符 ...]"
+                )
             sections.extend(
                 [
-                    "## 5. Earnings Call Transcript / Management Remarks (User Input)"
+                    "## 5. Earnings Call Transcript / AI Research Slices (Actor-Extracted or User Input)"
                     if en
-                    else "## 五、业绩电话会逐字稿 / 管理层补充原文（用户粘贴）",
-                    req.transcript_text.strip()[:16000],
+                    else "## 五、业绩电话会逐字稿 / Actor 精选切片（含管理层陈述与 Q&A 原话）",
+                    clipped,
                     "",
                 ]
             )
@@ -546,13 +919,23 @@ class EarningsCardService:
         if not content:
             raise RuntimeError("LLM API 返回空内容，请检查模型配置或改用手工复制 Prompt。")
 
-        save_req = EarningsCardSaveRequest(
-            raw_content=content,
-            period_end=draft.get("period_end"),
-            report_date=draft.get("filing_date") or None,
-            prompt_snapshot=prompt_md,
-            source_accession=draft.get("accession") or None,
-        )
+        if req.is_historical_quarter:
+            save_req = EarningsCardSaveRequest(
+                raw_content=content,
+                fiscal_quarter=(req.target_quarter or "").strip(),
+                period_end=req.target_period_end,
+                report_date=req.target_call_date,
+                prompt_snapshot=prompt_md,
+                source_accession=None,
+            )
+        else:
+            save_req = EarningsCardSaveRequest(
+                raw_content=content,
+                period_end=draft.get("period_end"),
+                report_date=draft.get("filing_date") or None,
+                prompt_snapshot=prompt_md,
+                source_accession=draft.get("accession") or None,
+            )
         card_rec, structured_ok, parse_err, dup_warn = self.save_card_from_response(ticker, save_req)
         return {
             "card": card_rec.model_dump(),

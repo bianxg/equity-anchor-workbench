@@ -49,7 +49,7 @@ def create_app(
     eco_cli = ecosystem_client or EcosystemClient(cfg)
 
     service = WorkbenchService(cfg, database, apify, market)
-    earnings_service = EarningsCardService(cfg, database, press, market)
+    earnings_service = EarningsCardService(cfg, database, press, market, apify_client=apify)
     ecosystem_service = EcosystemService(cfg, database, eco_cli, press, market)
 
     @asynccontextmanager

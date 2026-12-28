@@ -186,12 +186,12 @@ class ApifyActorClient:
             raise ApifyClientError(f"Apify API {method} {path} failed ({resp.status_code}): {snippet}")
         return resp.json()
 
-    async def run_actor_single_item(
+    async def run_actor_items(
         self,
         actor_id: str,
         run_input: dict[str, Any],
-    ) -> tuple[dict[str, Any], dict[str, Any]]:
-        """Start an Apify Actor run, poll to completion, and return `(first_item, run_meta)`."""
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Start an Apify Actor run, poll to completion, and return `(items, run_meta)`."""
         t0 = time.monotonic()
         actor_slug = actor_id.replace("/", "~")
         start_resp = await self._request_json(
@@ -248,6 +248,19 @@ class ApifyActorClient:
             "auth_source": self.auth_info().source,
             "username": self.auth_info().username,
         }
+        return [it for it in items if isinstance(it, dict)], run_meta
+
+    async def run_actor_single_item(
+        self,
+        actor_id: str,
+        run_input: dict[str, Any],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Start an Apify Actor run, poll to completion, and return `(first_item, run_meta)`."""
+        items, run_meta = await self.run_actor_items(actor_id, run_input)
+        if not items:
+            raise ApifyClientError(
+                f"Apify actor {run_meta['actor_id']} (run {run_meta['run_id']}) returned no object items."
+            )
         return items[0], run_meta
 
     async def run_forensic_screener(
@@ -309,6 +322,59 @@ class ApifyActorClient:
                 }
             }
         return await self.run_actor_single_item(self.settings.apify_valuation_actor_id, payload)
+
+    async def run_earnings_transcripts(
+        self,
+        ticker: str,
+        *,
+        quarters: int = 2,
+        output_mode: str = "slices_only",
+        max_tokens: int = 5000,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Invoke `galore_star~sec-earnings-call-transcripts` via Apify Cloud API.
+
+        Returns `(sorted_quarter_items, run_meta)` ordered newest-first (preferring
+        non-empty coverage when multiple quarters are returned for QoQ diff).
+        """
+        sym = ticker.strip().upper()
+        q_count = max(1, min(int(quarters), 4))
+        tok_budget = max(1000, min(int(max_tokens), 24000))
+        payload: dict[str, Any] = {
+            "tickers": [sym],
+            "quarters": q_count,
+            "outputMode": output_mode,
+            "maxTokens": tok_budget,
+            "includeSecPressRelease": True,
+            "includeSecAlignment": True,
+            "includeQoqDiff": q_count >= 2,
+            "stripSafeHarbor": True,
+            "sourceStrategy": "auto_multi_source",
+            "userAgent": self.settings.sec_user_agent,
+        }
+        if self.settings.fmp_api_key and self.settings.fmp_api_key.strip():
+            payload["fmpApiKey"] = self.settings.fmp_api_key.strip()
+        if self.settings.api_ninjas_api_key and self.settings.api_ninjas_api_key.strip():
+            payload["apiNinjasApiKey"] = self.settings.api_ninjas_api_key.strip()
+        if self.settings.finnhub_api_key and self.settings.finnhub_api_key.strip():
+            payload["finnhubApiKey"] = self.settings.finnhub_api_key.strip()
+
+        items, run_meta = await self.run_actor_items(self.settings.apify_transcript_actor_id, payload)
+        if not items:
+            raise ApifyClientError(
+                f"Apify actor {run_meta['actor_id']} (run {run_meta['run_id']}) returned no transcript items."
+            )
+
+        def _item_rank(it: dict[str, Any]) -> tuple[int, int, int, str]:
+            cov = str(it.get("coverage_level") or "not_found")
+            has_content = 1 if cov in ("full_transcript", "prepared_remarks_only", "press_release_only") else 0
+            fy = int(it.get("fiscal_year") or 0)
+            qn = int(it.get("quarter_number") or 0)
+            dt_str = str(it.get("call_date") or it.get("period_end") or it.get("filing_date") or "")
+            return (has_content, fy, qn, dt_str)
+
+        sorted_items = sorted(items, key=_item_rank, reverse=True)
+        run_meta["items_returned"] = len(sorted_items)
+        return sorted_items, run_meta
 
     async def check_sec_latest_filing_date(self, cik: str) -> str | None:
         """Free lightweight check against SEC EDGAR submissions to detect new periodic filings."""

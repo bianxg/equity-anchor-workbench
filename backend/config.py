@@ -28,6 +28,10 @@ class Settings(BaseSettings):
         default="galore_star~sec-reverse-dcf-valuation",
         alias="APIFY_VALUATION_ACTOR_ID",
     )
+    apify_transcript_actor_id: str = Field(
+        default="galore_star~sec-earnings-call-transcripts",
+        alias="APIFY_TRANSCRIPT_ACTOR_ID",
+    )
     apify_auth_path: Path = Field(
         default_factory=lambda: Path.home() / ".apify" / "auth.json",
         alias="APIFY_AUTH_PATH",
@@ -37,6 +41,7 @@ class Settings(BaseSettings):
     # Supplemental market APIs
     finnhub_api_key: str | None = Field(default=None, alias="FINNHUB_API_KEY")
     fmp_api_key: str | None = Field(default=None, alias="FMP_API_KEY")
+    api_ninjas_api_key: str | None = Field(default=None, alias="API_NINJAS_API_KEY")
 
     # Optional offline demo mode (forces bundled demo snapshots for supported tickers)
     demo_mode: bool = Field(default=False, alias="DEMO_MODE")

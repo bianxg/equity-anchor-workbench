@@ -6,7 +6,7 @@ Personal fundamental equity research workbench built on **Python 3.12+ + FastAPI
 
 - **Python Environment**: Python `3.12+` (managed via `uv`). **Always** use `.venv/bin/python` (or the equivalent virtual environment interpreter on your OS) rather than the system `python3`.
 - **Proxy**: Inherited automatically from `HTTP_PROXY` / `HTTPS_PROXY` via `backend/proxy_env.py`. Never hardcode proxy addresses.
-- **Apify Auth**: Calls cloud Actors (`galore_star~sec-forensic-screener`, `galore_star~sec-reverse-dcf-valuation`) decoupled from local Actor source. Reads `APIFY_TOKEN` if set, otherwise auto-discovers `~/.apify/auth.json` (Apify CLI v2 multi-profile format from `apify login`, with automatic 401 OAuth refresh via `apify info`). Never print or commit tokens.
+- **Apify Auth**: Calls cloud Actors (`galore_star~sec-forensic-screener`, `galore_star~sec-reverse-dcf-valuation`, `galore_star~sec-earnings-call-transcripts`) decoupled from local Actor source. Reads `APIFY_TOKEN` if set, otherwise auto-discovers `~/.apify/auth.json` (Apify CLI v2 multi-profile format from `apify login`, with automatic 401 OAuth refresh via `apify info`). Never print or commit tokens.
 
 ```bash
 # Run full automated test suite (mocked, zero external cost)

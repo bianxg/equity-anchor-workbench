@@ -43,6 +43,7 @@ async def health(service: WorkbenchService = Depends(get_service)) -> dict[str, 
             "auth_method": auth.auth_method,
             "forensic_actor_id": service.settings.apify_forensic_actor_id,
             "valuation_actor_id": service.settings.apify_valuation_actor_id,
+            "transcript_actor_id": service.settings.apify_transcript_actor_id,
         },
         "demo": {
             "enabled": service.settings.demo_mode,

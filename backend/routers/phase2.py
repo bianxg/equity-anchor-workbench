@@ -7,11 +7,14 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from backend.clients.apify_client import ApifyClientError
 from backend.models import (
     EarningsCardRecord,
     EarningsCardSaveRequest,
     EarningsDraftRecord,
     EarningsPromptRequest,
+    EarningsTranscriptFetchRequest,
+    EarningsTranscriptResponse,
     EcosystemMapPayload,
     EcosystemOverviewResponse,
 )
@@ -46,6 +49,59 @@ async def get_earnings_draft(
     svc: EarningsCardService = Depends(get_earnings_service),
 ) -> EarningsDraftRecord:
     return await svc.get_or_fetch_draft(ticker.strip().upper(), force=force, cached_only=cached_only)
+
+
+@router.get("/stock/{ticker}/earnings/transcript", response_model=EarningsTranscriptResponse)
+async def get_earnings_transcript(
+    ticker: str,
+    mode: Literal["slices", "full"] = Query(default="slices"),
+    cached_only: bool = Query(default=True),
+    force: bool = Query(default=False),
+    quarters: int = Query(default=2, ge=1, le=4),
+    max_tokens: int = Query(default=5000, ge=1000, le=24000),
+    quarter_key: str | None = Query(default=None),
+    lang: Literal["zh", "en"] = Query(default="zh"),
+    svc: EarningsCardService = Depends(get_earnings_service),
+) -> EarningsTranscriptResponse:
+    try:
+        return await svc.get_or_fetch_transcript(
+            ticker.strip().upper(),
+            mode=mode,
+            force=force,
+            cached_only=cached_only,
+            quarters=quarters,
+            max_tokens=max_tokens,
+            quarter_key=quarter_key,
+            lang=lang,
+        )
+    except ApifyClientError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"电话会 Actor 调用异常：{exc}") from exc
+
+
+@router.post("/stock/{ticker}/earnings/transcript/fetch", response_model=EarningsTranscriptResponse)
+async def fetch_earnings_transcript(
+    ticker: str,
+    req: EarningsTranscriptFetchRequest,
+    lang: Literal["zh", "en"] = Query(default="zh"),
+    svc: EarningsCardService = Depends(get_earnings_service),
+) -> EarningsTranscriptResponse:
+    try:
+        return await svc.get_or_fetch_transcript(
+            ticker.strip().upper(),
+            mode=req.mode,
+            force=req.force,
+            cached_only=False,
+            quarters=req.quarters,
+            max_tokens=req.max_tokens,
+            quarter_key=req.quarter_key,
+            lang=lang,
+        )
+    except ApifyClientError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"电话会 Actor 调用异常：{exc}") from exc
 
 
 @router.post("/stock/{ticker}/earnings/prompt")

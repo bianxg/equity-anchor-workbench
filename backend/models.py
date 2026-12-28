@@ -555,6 +555,63 @@ class EarningsPromptRequest(BaseModel):
     transcript_text: str = ""
     custom_focus: str = ""
     force_refresh_draft: bool = False
+    target_quarter: str | None = None
+    target_period_end: str | None = None
+    target_call_date: str | None = None
+    is_historical_quarter: bool = False
+
+
+class EarningsTranscriptFetchRequest(BaseModel):
+    mode: Literal["slices", "full"] = "slices"
+    force: bool = False
+    quarters: int = Field(default=2, ge=1, le=4)
+    max_tokens: int = Field(default=5000, ge=1000, le=24000)
+    quarter_key: str | None = None
+
+
+class EarningsTranscriptQuarterSummary(BaseModel):
+    quarter_key: str
+    fiscal_quarter: str
+    period_end: str | None = None
+    call_date: str | None = None
+    filing_date: str | None = None
+    coverage_level: str = "not_found"
+    primary_source: str | None = None
+    word_count: int = 0
+    qa_exchange_count: int = 0
+    llm_pack_tokens: int = 0
+    is_latest: bool = False
+
+
+class EarningsTranscriptResponse(BaseModel):
+    ticker: str
+    selected_quarter_key: str | None = None
+    is_latest_quarter: bool = True
+    quarters_available: list[EarningsTranscriptQuarterSummary] = Field(default_factory=list)
+    fiscal_quarter: str | None = None
+    period_end: str | None = None
+    call_date: str | None = None
+    filing_date: str | None = None
+    status: str = "not_cached"
+    coverage_level: str = "not_found"
+    primary_source: str | None = None
+    sources_tried: list[str] = Field(default_factory=list)
+    transcript_url: str | None = None
+    word_count: int = 0
+    qa_exchange_count: int = 0
+    topic_slice_count: int = 0
+    llm_pack_tokens: int = 0
+    sec_aligned: bool = False
+    qoq_tone_verdict: str | None = None
+    mode: Literal["slices", "full"] = "slices"
+    output_mode: str = "slices_only"
+    paste_text: str = ""
+    llm_context_pack: str = ""
+    full_text: str | None = None
+    cache_hit: bool = False
+    fetched_at: str = Field(default_factory=utc_now_iso)
+    actor_run_id: str | None = None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class EarningsCardSaveRequest(BaseModel):
