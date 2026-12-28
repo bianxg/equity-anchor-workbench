@@ -55,7 +55,7 @@ equity-anchor-workbench/
 │       ├── default_ecosystem.json      # Preset suppliers/customers/competitors & TW supply codes
 │       └── demo_fixtures/              # Bundled sanitized offline demo JSONs (zero API keys)
 ├── frontend/
-│   ├── index.html                      # Single-page UI (Tab order: Quality -> Valuation -> Financials -> Earnings -> Ecosystem -> Prompt)
+│   ├── index.html                      # Single-page UI (Full-width Football Field + Tab order: Valuation -> Quality -> Financials -> Earnings -> Ecosystem -> Prompt)
 │   ├── i18n.js                         # Zero-dependency EN/ZH auto-detect & toggle layer
 │   ├── app.js                          # Vanilla JS + ECharts + theme manager + Chinese forensic localization
 │   ├── styles.css                      # Dark & Light CSS themes (auto 07:00-19:00 light / night dark + manual toggle)
@@ -81,9 +81,8 @@ equity-anchor-workbench/
 4. **Frontend Conventions**:
    - Keep **zero CDN dependencies** (use `/static/vendor/echarts.min.js`).
    - Support both dark and light themes (`:root[data-theme="light"]` / `dark`), re-rendering ECharts on theme change.
-   - Keep ECharts Football Field `grid.containLabel: true` so Chinese Y-axis labels are never clipped.
-   - Keep Tab 1 as **质地评估与财务排雷** (quality before valuation), and localize all forensic red flags into Chinese (retaining original English in hover tooltips / audit drawer).
-   - Keep `#appMatrix` (applicability diagnosis) fully visible without internal scrollbars.
+   - Keep ECharts Football Field full-width with Anchors 1–7 unified inside the chart, full applicability badges + per-anchor notes underneath each Y-axis label, click-to-audit directly on Y-axis labels and bars, and `grid.containLabel: true` so Chinese Y-axis labels are never clipped.
+   - Keep Tab 1 as **七锚拆解、敏感性与 SOTP** (matching the hero Football Field chart) and Tab 2 as **质地评估与财务排雷** (with Quality score/flags always visible in the top KPI strip, and all forensic red flags localized into Chinese while retaining original English in hover tooltips / audit drawer).
    - Escape all untrusted external text (`esc(...)`) before inserting into `innerHTML`.
 5. **Full-Stack Bilingual (`EN / 中文`) i18n**:
    - Frontend defaults by browser language (`navigator.language`, persisted in `localStorage("eaw_lang")`) with a topbar toggle.
@@ -96,7 +95,7 @@ equity-anchor-workbench/
    - Never log, echo, or commit `.env`, `APIFY_TOKEN`, `OPENAI_API_KEY`, `FINNHUB_API_KEY`, `FMP_API_KEY`, `~/.apify/auth.json`, or `data/*.db*`.
    - This repository is a **single public MIT GitHub repo** alongside local `.env` and `data/workbench.db`: never introduce OS-specific distro references, local user home paths, LAN IPs, private API relays, or non-standard model names into tracked files or `.env.example`.
    - Keep bilingual documentation synchronized (`README.md` English default, `README_ZH.md` Chinese; `docs/COMPARISON.md` / `docs/COMPARISON_ZH.md`).
-   - Local LLM generation (`/api/stock/{ticker}/earnings/generate-llm`) is strictly opt-in via explicit button click; manual Prompt copy + paste-back must always remain fully functional without an LLM key.
+   - Local LLM generation (`/api/stock/{ticker}/earnings/generate-llm` and `/api/stock/{ticker}/prompt/generate-llm`) is strictly opt-in via explicit button click; manual Prompt copy + paste-back must always remain fully functional without an LLM key.
 
 ## Verification Checklist Before Completing Changes
 

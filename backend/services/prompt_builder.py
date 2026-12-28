@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
+
+from backend.config import Settings
 from backend.models import (
     EarningsCardRecord,
     EcosystemItemRecord,
     PromptBuildRequest,
     StockWorkbenchResponse,
 )
+from backend.proxy_env import httpx_proxy_url
 
 
 def _fmt_num(val: float | None, suffix: str = "", prefix: str = "", decimals: int = 2) -> str:
@@ -194,13 +198,14 @@ def build_research_prompt(
                     sections.append(f"  - [{rf.get('severity')}] {rf.get('title')}: {rf.get('detail')}")
 
     if req.include_anchors:
+        regime_extra = f" ({ff.regime_reason})" if ff.regime_reason else ""
         if en:
             sections.extend(
                 [
                     "",
                     "## 2. 7-Anchor Valuation Panorama (Unified Per-Share Price Axis)",
                     f"- **Composite Anchor Median**: {_fmt_num(ff.all_anchors_median, prefix='$')} (Range {_fmt_num(ff.all_anchors_low, prefix='$')} – {_fmt_num(ff.all_anchors_high, prefix='$')}, vs Spot {_fmt_num(ff.vs_median_pct, '%')})",
-                    f"- **Valuation Regime**: `{ff.valuation_regime}` — {ff.max_divergence_note}",
+                    f"- **Valuation Regime**: `{ff.valuation_regime}`{regime_extra} — {ff.max_divergence_note}",
                     "",
                     "| Anchor | Name | Low ($) | Mid ($) | High ($) | vs Spot | Headline Metric | Applicability | Source & Date |",
                     "|---|---|---:|---:|---:|---:|---|---|---|",
@@ -212,7 +217,7 @@ def build_research_prompt(
                     "",
                     "## 二、一站式七锚估值全景（统一映射每股价格轴）",
                     f"- **综合锚点中枢**：{_fmt_num(ff.all_anchors_median, prefix='$')}（区间 {_fmt_num(ff.all_anchors_low, prefix='$')} – {_fmt_num(ff.all_anchors_high, prefix='$')}，较现价 {_fmt_num(ff.vs_median_pct, '%')}）",
-                    f"- **客观估值状态**：`{ff.valuation_regime}` — {ff.max_divergence_note}",
+                    f"- **客观估值状态**：`{ff.valuation_regime}`{regime_extra} — {ff.max_divergence_note}",
                     "",
                     "| 锚点 | 名称 | 低位 ($) | 中枢 ($) | 高位 ($) | 较现价 | 核心指标 | 适用性 | 来源与日期 |",
                     "|---|---|---:|---:|---:|---:|---|---|---|",
@@ -495,3 +500,66 @@ def build_research_prompt(
         "approx_tokens": max(1, len(prompt_md) // 3),
         "prompt_markdown": prompt_md,
     }
+
+
+async def generate_research_note_via_local_llm(
+    settings: Settings,
+    prompt_md: str,
+    *,
+    lang: str = "zh",
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> tuple[str, str]:
+    """Optional one-click Markdown analysis via local OPENAI_API_KEY / OPENAI_BASE_URL."""
+    if not (settings.openai_api_key and settings.openai_api_key.strip()):
+        raise RuntimeError(
+            "OPENAI_API_KEY is not configured. Set it in .env or copy the prompt manually."
+            if lang == "en"
+            else "未检测到 OPENAI_API_KEY，请配置环境变量或使用手工复制 Prompt 模式。"
+        )
+
+    base_url = settings.openai_base_url.rstrip("/")
+    url = f"{base_url}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {settings.openai_api_key}",
+        "Content-Type": "application/json",
+    }
+    body = {
+        "model": settings.openai_model,
+        "temperature": 0.2,
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "You are a rigorous buy-side fundamental equity research director. "
+                    "Strictly ground every number in the provided verified data; never fabricate or alter financial figures."
+                ),
+            },
+            {"role": "user", "content": prompt_md},
+        ],
+    }
+
+    client_kwargs: dict[str, Any] = {"timeout": 120.0, "follow_redirects": True}
+    if transport is not None:
+        client_kwargs["transport"] = transport
+    else:
+        proxy = httpx_proxy_url()
+        if proxy:
+            client_kwargs["proxy"] = proxy
+
+    async with httpx.AsyncClient(**client_kwargs) as client:
+        resp = await client.post(url, headers=headers, json=body)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"LLM API 请求失败 ({resp.status_code}): {resp.text[:300]}")
+        data = resp.json()
+
+    choices = data.get("choices") or []
+    content = ""
+    if choices and isinstance(choices[0], dict):
+        content = str((choices[0].get("message") or {}).get("content") or "").strip()
+    if not content:
+        raise RuntimeError(
+            "LLM API returned empty content; please verify model settings or use manual copy-paste."
+            if lang == "en"
+            else "LLM API 返回空内容，请检查模型配置或改用手工复制 Prompt。"
+        )
+    return content, settings.openai_model

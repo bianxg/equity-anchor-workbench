@@ -47,20 +47,20 @@ This repository follows a transparent **Open-Core** setup:
 
 ## Key Features
 
-1. **White-Box Quality & Forensic Accounting (Tab 1)**
-   - Full score bridge (`5-dimension weighted base → forensic penalties/caps → final quality score`).
-   - Piotroski F-Score (9 signals), Beneish M-Score, Altman Z''-Score, 3-tier restatement classification (`Little r`, amended filings, `Big R` 8-K 4.02), red-flag localization, and SEC `xbrl/frames` peer percentiles.
-2. **7-Anchor Football Field Valuation & Applicability Advisor (Tab 2)**
-   - Unifies 4 SEC-filing anchors and 3 market/forward anchors onto one per-share price axis:
+1. **Full-Width 7-Anchor Football Field & Breakdown (Hero + Tab 1)**
+   - Full-width hero chart unifies **all Anchors 1–7** (plus optional SOTP and 52-Week reference) in one ECharts Football Field with integrated **Applicability & Blind-Spot Advisor** diagnostics, full per-anchor applicability badges & explanations right under each Y-axis label, inline `Low – Mid – High (±vs Spot)` labels, and direct click-to-audit on left-side anchor labels or bars (opening the zero-black-box provenance drawer with formula, raw inputs, and applicability rationale).
+   - Unifies 4 SEC-filing anchors and 3 market/forward anchors onto one per-share price axis (plus a **52-Week Trading Range** dashed reference bar, strictly excluded from the anchor median):
      1. **Market-Implied Expectations** (Reverse DCF / Implied ROE / Implied FFO CAGR)
-     2. **Intrinsic Model** (SBC-adjusted True Owner Earnings DCF / Residual Income / FFO DCF) with dual 5×5 sensitivity heatmaps (`WACC × Terminal g` and `WACC × Exit EV/FCF`)
+     2. **Intrinsic Model** (SBC-adjusted True Owner Earnings DCF / Residual Income with **Justified P/B vs. Actual P/B** for financials / FFO DCF) with dual 5×5 sensitivity heatmaps (`WACC × Terminal g` and `WACC × Exit EV/FCF`)
      3. **Zero-Growth & Asset Floor** (Greenwald EPV / BVPS / TBVPS / NCAV)
      4. **5Y Zero-Lookahead Historical Range** (P25 / Median / P75 aligned to filing dates)
-     5. **Peer Comps Anchor** (editable peer set; sector-routed multiples)
-     6. **Forward Consensus Anchor** (analyst targets & Forward P/E)
-     7. **Capital Efficiency & Net Shareholder Yield** (`ROIC − WACC`, dividends + buybacks − SBC dilution)
+     5. **Peer Comps Anchor** (editable peer set; sector-routed multiples + **Forward P/E vs. Revenue Growth OLS scatter**)
+     6. **Forward Consensus Anchor** (analyst targets, true `+1Y` consensus growth, & **Revisions / Positioning** card: 30D/90D EPS revisions, 4-month rating trend, short interest, 6M insider net)
+     7. **Capital Efficiency & Net Shareholder Yield** (`ROIC − WACC`, dividends + buybacks − SBC dilution; top KPI `FCF Yield` subtitle dynamically follows `CapEx Basis` & `SBC Treatment`)
      - Optional **SOTP (Sum-of-the-Parts)** editor overlaid directly onto the Football Field.
-   - Automatic **Applicability & Blind-Spot Advisor** flags mature compounders, cyclical peaks, multi-segment giants (suggesting SOTP), pre-revenue biotech/resource names, and sector-wide valuation bubbles.
+   - Automatic **Applicability & Blind-Spot Advisor** flags mature compounders, cyclical peaks, multi-segment giants (suggesting SOTP with one-click jump), pre-revenue biotech/resource names, sector-wide valuation bubbles, and `impliedSharesOutstanding` > 5% share-count mismatches.
+2. **White-Box Quality & Forensic Accounting (Top KPI + Tab 2)**
+   - Top KPI strip surfaces quality score, grade, Piotroski F-Score, Beneish M-Score, and red-flag count above the fold; Tab 2 expands the full score bridge (`5-dimension weighted base → forensic penalties/caps → final quality score`), Piotroski F-Score (9 signals), Beneish M-Score, Altman Z''-Score, 3-tier restatement classification (`Little r`, amended filings, `Big R` 8-K 4.02), red-flag localization, and SEC `xbrl/frames` peer percentiles.
 3. **Multi-Year Quarterly & Annual SEC XBRL Financials (Tab 3)**
    - 12–24 quarters and 7 annual periods with YoY growth, margins, derived Q4 flags, actual `filed` dates, SBC-adjusted FCF, and dual ECharts trend charts.
 4. **Post-Earnings 8-K / 6-K Comparison Cards (Tab 4)**

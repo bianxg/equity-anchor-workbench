@@ -25,7 +25,7 @@
           <span>Equity Anchor Workbench</span>
           <span class="badge b-info" data-en="AI Research Copilot">AI 投研副驾驶</span>
         </h1>
-        <div class="sub" data-en="Forensic Quality First · 7-Anchor Football Field · Tiered Cache · Anti-Hallucination Prompt Workshop">先看质地排雷 · 再看七锚估值足球场图 · 低成本分层缓存 · 防幻觉 Prompt 工坊</div>
+        <div class="sub" data-en="7-Anchor Football Field · White-Box Quality &amp; Forensics · Tiered Cache · Anti-Hallucination Prompt Workshop">一站式七锚估值足球场图 · 白盒质地排雷 · 低成本分层缓存 · 防幻觉 Prompt 工坊</div>
       </div>
 
       <div class="search-box">
@@ -96,95 +96,47 @@
     <!-- Top 6 KPIs -->
     <section class="kpis" id="kpiGrid"></section>
 
-    <!-- Hero: Football Field Chart + Applicability Advisor -->
-    <section class="hero-grid">
-      <div class="panel">
-        <div class="panel-head">
-          <div>
-            <h2 data-en="7-Anchor Valuation Football Field Chart">一站式七锚估值足球场图 (Football Field Chart)</h2>
-            <div class="muted" id="ffSubline" style="font-size:13px; margin-top:3px;"></div>
-          </div>
+    <!-- Hero: Full-Width 7-Anchor Football Field Chart (with integrated Applicability & Click-to-Audit Y-Axis) -->
+    <section class="panel hero-panel">
+      <div class="panel-head" style="margin-bottom:10px;">
+        <div>
+          <h2 data-en="7-Anchor Valuation Football Field Chart">一站式七锚估值足球场图 (Football Field Chart)</h2>
+          <div class="muted" id="ffSubline" style="font-size:13px; margin-top:3px;"></div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span id="appVerdictBadge" class="badge"></span>
           <span id="ffRegimeBadge" class="badge b-info"></span>
         </div>
-        <div id="footballChart" class="chart-box"></div>
-        <div id="ffDivergenceNote" class="banner banner-ok" style="margin-top:12px; margin-bottom:0; display:none;"></div>
       </div>
 
-      <div class="panel">
-        <div class="panel-head">
-          <h2 data-en="Anchor Applicability &amp; Blind-Spot Advisor">估值锚适用场景与盲区诊断</h2>
-          <span id="appVerdictBadge" class="badge"></span>
+      <!-- Integrated Applicability Diagnosis, Archetypes & Blind-Spot Warnings -->
+      <div id="ffDiagBar" class="ff-diag-bar">
+        <div class="ff-diag-row">
+          <div id="appSummary" class="ff-diag-summary"></div>
+          <div id="appTags" class="ff-diag-tags"></div>
         </div>
-        <div id="appSummary" style="font-size:14px; margin-bottom:10px;"></div>
-        <div id="appTags" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;"></div>
         <div id="appWarnings"></div>
-        <div id="appMatrix" class="app-matrix-grid"></div>
       </div>
+
+      <!-- Full-Width ECharts Football Field (Anchors 1-7 + SOTP + 52W Ref) -->
+      <div id="footballChart" class="chart-box"></div>
+
+      <!-- Divergence Note -->
+      <div id="ffDivergenceNote" class="banner banner-ok" style="margin-top:12px; margin-bottom:0; display:none;"></div>
     </section>
 
-    <!-- Detailed Research Tabs (Quality FIRST, then Valuation, Financials, Earnings Cards, Ecosystem, Prompt) -->
+    <!-- Detailed Research Tabs (Valuation FIRST matching Hero Chart, then Quality, Financials, Earnings Cards, Ecosystem, Prompt) -->
     <nav class="tabs" id="mainTabs">
-      <button class="tab-btn active" data-tab="tabQuality" data-en="1. Quality &amp; Forensics">1. 质地评估与财务排雷</button>
-      <button class="tab-btn" data-tab="tabValuation" data-en="2. 7-Anchor, Sensitivity &amp; SOTP">2. 七锚拆解、敏感性与 SOTP</button>
+      <button class="tab-btn active" data-tab="tabValuation" data-en="1. 7-Anchor Breakdown, Sensitivity &amp; SOTP">1. 七锚拆解、敏感性与 SOTP</button>
+      <button class="tab-btn" data-tab="tabQuality" data-en="2. Quality &amp; Forensics">2. 质地评估与财务排雷</button>
       <button class="tab-btn" data-tab="tabFinancials" data-en="3. Quarterly / Annual Financials">3. 季度 / 年度财报明细</button>
       <button class="tab-btn" data-tab="tabEarnings" data-en="4. Earnings Comparison Cards">4. 财报对比卡片</button>
       <button class="tab-btn" data-tab="tabEcosystem" data-en="5. Ecosystem Radar">5. 上下游与竞品生态</button>
       <button class="tab-btn" data-tab="tabPrompt" data-en="6. Prompt Workshop &amp; Notes">6. Prompt 工坊 &amp; AI 存档</button>
     </nav>
 
-    <!-- Tab 1 (Default): Forensic Quality -->
-    <section id="tabQuality" class="tab-pane active">
-      <div class="grid-2">
-        <div class="panel">
-          <div class="panel-head">
-            <h2 data-en="5-Dimension White-Box Quality Score">五维白盒基本面质量评分</h2>
-            <span id="qualityGradeBadge" class="badge b-ok"></span>
-          </div>
-          <div id="qualityDimsBox"></div>
-          <div id="peerBenchBox" style="margin-top:16px;"></div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h2 data-en="Forensic Accounting &amp; Red-Flag Veto">财务排雷与红旗否决 (Forensics)</h2>
-            <span id="restatementBadge" class="badge"></span>
-          </div>
-          <div id="forensicCoreBox"></div>
-          <h3 style="margin-top:16px; color:var(--amber);" data-en="Triggered Red Flags / Alerts">已触发红旗 / 警示项</h3>
-          <div id="redFlagsBox"></div>
-          <h3 style="margin-top:16px; color:var(--cyan);" data-en="Piotroski F-Score (9 Signals)">Piotroski F-Score 9 项明细</h3>
-          <div id="piotroskiBox" style="display:flex; flex-wrap:wrap; gap:7px;"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 2: Valuation Details, Sensitivity, Peers, Capital Efficiency, SOTP -->
-    <section id="tabValuation" class="tab-pane">
-      <div class="panel" style="margin-bottom:18px;">
-        <div class="panel-head">
-          <h2 data-en="Unified 7-Anchor Valuation Table (Zero-Black-Box · Click [Audit] for Formula &amp; Inputs)">七锚统一估值明细表（零黑盒 · 点击 [溯源] 核验原始公式与数据）</h2>
-        </div>
-        <div class="table-wrap">
-          <table id="anchorsTable">
-            <thead>
-              <tr>
-                <th data-en="Anchor">锚点</th>
-                <th data-en="Valuation Ruler">估值尺子</th>
-                <th class="num" data-en="Low ($)">低位 ($)</th>
-                <th class="num" data-en="Mid ($)">中枢 ($)</th>
-                <th class="num" data-en="High ($)">高位 ($)</th>
-                <th class="num" data-en="vs Spot">较现价</th>
-                <th data-en="Headline Metric">核心读数</th>
-                <th data-en="Applicability">适用性</th>
-                <th data-en="Source &amp; Date">来源与日期</th>
-                <th data-en="Audit">溯源</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-
+    <!-- Tab 1 (Default): Valuation Breakdown, Sensitivity, Peers, Capital Efficiency, SOTP -->
+    <section id="tabValuation" class="tab-pane active">
       <div class="grid-2">
         <!-- SBC Impact & Sensitivity Matrix -->
         <div class="panel">
@@ -199,15 +151,13 @@
           <div class="table-wrap" id="sensWrap"></div>
         </div>
 
-        <!-- Anchor 7 Capital Efficiency & Anchor 6 Consensus -->
+        <!-- Anchor 6 Consensus, Revisions & Positioning -->
         <div class="panel">
           <div class="panel-head">
-            <h2 data-en="Anchor 7 Capital Efficiency &amp; Anchor 6 Consensus">锚 7 资本效率与真实股东回报 · 锚 6 前瞻一致预期</h2>
+            <h2 data-en="Anchor 6 Forward Consensus · Revisions &amp; Positioning">锚 6 前瞻一致预期 · 预期修正与仓位情绪</h2>
           </div>
-          <div id="capEffBox"></div>
-          <h3 style="margin-top:16px; color:var(--cyan);" data-en="Anchor 6 Forward Consensus Details">锚 6 前瞻一致预期明细</h3>
           <div id="consensusBox"></div>
-          <h3 style="margin-top:16px; color:var(--amber);" data-en="Expectations Revisions &amp; Positioning (0 Extra Keys)">预期修正与仓位情绪 (零新增 Key)</h3>
+          <h3 style="margin-top:16px; color:var(--amber);" data-en="Expectations Revisions &amp; Positioning">预期修正与仓位情绪</h3>
           <div id="sentimentBox"></div>
           <div id="recTrendChart" style="height:170px; margin-top:10px; display:none;"></div>
         </div>
@@ -247,7 +197,7 @@
         </div>
 
         <!-- Optional SOTP Editor -->
-        <div class="panel">
+        <div class="panel" id="sotpPanel">
           <div class="panel-head">
             <h2 data-en="Sum-of-the-Parts Editor (SOTP · Overlaid on Football Field)">多业务分部估值编辑器 (SOTP · 叠加至足球场图)</h2>
             <div style="display:flex; gap:6px;">
@@ -275,6 +225,32 @@
             </table>
           </div>
           <input id="sotpNotes" type="text" placeholder="SOTP 备注（如分部口径与假设来源）" data-en-ph="SOTP notes (segment definitions &amp; multiple assumptions)" style="width:100%;" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Forensic Quality -->
+    <section id="tabQuality" class="tab-pane">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="5-Dimension White-Box Quality Score">五维白盒基本面质量评分</h2>
+            <span id="qualityGradeBadge" class="badge b-ok"></span>
+          </div>
+          <div id="qualityDimsBox"></div>
+          <div id="peerBenchBox" style="margin-top:16px;"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-en="Forensic Accounting &amp; Red-Flag Veto">财务排雷与红旗否决 (Forensics)</h2>
+            <span id="restatementBadge" class="badge"></span>
+          </div>
+          <div id="forensicCoreBox"></div>
+          <h3 style="margin-top:16px; color:var(--amber);" data-en="Triggered Red Flags / Alerts">已触发红旗 / 警示项</h3>
+          <div id="redFlagsBox"></div>
+          <h3 style="margin-top:16px; color:var(--cyan);" data-en="Piotroski F-Score (9 Signals)">Piotroski F-Score 9 项明细</h3>
+          <div id="piotroskiBox" style="display:flex; flex-wrap:wrap; gap:7px;"></div>
         </div>
       </div>
     </section>
@@ -476,11 +452,12 @@
       <div class="grid-2">
         <div class="panel">
           <div class="panel-head">
-            <h2 data-en="Anti-Hallucination Prompt Workshop (Copy to Any External AI)">防幻觉 Prompt 拼装工坊（手工复制给外部 AI）</h2>
-            <div style="display:flex; gap:6px;">
+            <h2 data-en="Anti-Hallucination Prompt Workshop (Copy or Optional Local LLM)">防幻觉 Prompt 拼装工坊（手工复制 / 可选本机 LLM）</h2>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button id="btnBuildPrompt" class="btn btn-sm btn-primary" type="button" data-en="Build Prompt">生成 Prompt</button>
               <button id="btnCopyPrompt" class="btn btn-sm" type="button" data-en="📋 Copy">📋 一键复制</button>
               <button id="btnDownloadPrompt" class="btn btn-sm" type="button" data-en="⬇ Download .md">⬇ 下载 .md</button>
+              <button id="btnGeneratePromptLLM" class="btn btn-sm btn-warn" type="button" data-en="✨ Generate via Local LLM" title="可选：调用本机 OPENAI_API_KEY 一键生成分析并自动存档" data-en-title="Optional: generate and archive research analysis via local OPENAI_API_KEY">✨ 本机 LLM 一键生成</button>
             </div>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; font-size:13.5px; align-items:center;">

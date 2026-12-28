@@ -132,6 +132,10 @@ class PromptBuildRequest(BaseModel):
     custom_focus: str = ""
 
 
+class PromptLLMGenerateRequest(PromptBuildRequest):
+    title: str = ""
+
+
 class AINoteCreateRequest(BaseModel):
     template_type: str = "decision"
     title: str = ""
@@ -352,6 +356,14 @@ class ApplicabilityDiagnosis(BaseModel):
     anchor_matrix: list[AnchorApplicabilityItem] = Field(default_factory=list)
 
 
+class RegimeTriggerItem(BaseModel):
+    code: str
+    metric: str | None = None
+    actual: Any = None
+    threshold: Any = None
+    message: str = ""
+
+
 class FootballFieldSummary(BaseModel):
     current_price: float | None = None
     price_as_of: str | None = None
@@ -367,6 +379,8 @@ class FootballFieldSummary(BaseModel):
     max_divergence_note: str = ""
     valuation_regime: str = "INCOMPLETE_ANCHORS"
     regime_reason: str | None = None
+    regime_triggers: list[RegimeTriggerItem] = Field(default_factory=list)
+    anchor_dispersion_cv: float | None = None
 
 
 # ---------------------------------------------------------------------------

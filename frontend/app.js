@@ -399,6 +399,40 @@ function hideLoading() {
   });
 }
 
+async function copyTextToClipboard(text, sourceEl = null) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function" && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.top = "-9999px";
+  ta.style.left = "-9999px";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  if (!ok && sourceEl && typeof sourceEl.select === "function") {
+    sourceEl.focus();
+    sourceEl.select();
+  }
+  return ok;
+}
+
 function showAlert(messages, kind = "warn") {
   const box = $("alertBox");
   if (!messages || !messages.length) {
@@ -459,21 +493,35 @@ async function loadHealth() {
     state.llmConfigured = Boolean(h.llm?.configured);
     state.llmModel = h.llm?.model || "";
     const llmBtn = $("btnGenerateEarningsLLM");
-    if (llmBtn) {
-      if (state.llmConfigured) {
-        llmBtn.disabled = false;
-        llmBtn.title = L(
+    const promptLlmBtn = $("btnGeneratePromptLLM");
+    [
+      [
+        llmBtn,
+        L(
           `使用本机配置模型 (${state.llmModel}) 一键生成并存档财报对比卡片`,
           `Generate and archive earnings card via local model (${state.llmModel})`
-        );
+        ),
+      ],
+      [
+        promptLlmBtn,
+        L(
+          `使用本机配置模型 (${state.llmModel}) 一键生成深度分析并自动存档`,
+          `Generate and archive research analysis via local model (${state.llmModel})`
+        ),
+      ],
+    ].forEach(([btn, enabledTitle]) => {
+      if (!btn) return;
+      if (state.llmConfigured) {
+        btn.disabled = false;
+        btn.title = enabledTitle;
       } else {
-        llmBtn.disabled = true;
-        llmBtn.title = L(
+        btn.disabled = true;
+        btn.title = L(
           "未检测到 OPENAI_API_KEY，请使用手工复制 Prompt 模式",
           "OPENAI_API_KEY not configured; use manual Prompt copy mode instead"
         );
       }
-    }
+    });
     $("healthBadges").innerHTML = badges.join("");
   } catch (err) {
     $("healthBadges").innerHTML = `<span class="badge b-err">${L("后端连接异常", "Backend Offline")}</span>`;
@@ -624,12 +672,11 @@ function renderAll() {
   renderKpis(d);
   renderFootballField(d);
   renderApplicability(d);
-  renderQuality(d);
-  renderAnchorsTable(d);
   renderSensitivityAndSbc(d);
   renderCapitalAndConsensus(d);
   renderPeers(d);
   renderSotpEditor(d);
+  renderQuality(d);
   renderFinancials(d);
 }
 
@@ -712,7 +759,22 @@ function renderKpis(d) {
       lbl: L("真实股东回报 (扣SBC)", "Net Shareholder Yield (ex-SBC)"),
       val: ce.net_shareholder_yield_pct != null ? fmtSignedPct(ce.net_shareholder_yield_pct, 2) : "N/A",
       cls: (ce.net_shareholder_yield_pct || 0) >= 0 ? "pos" : "neg",
-      sub: `${L("真实 FCF Yield", "True FCF Yield")} ${ce.owner_earnings_fcf_yield_pct != null ? ce.owner_earnings_fcf_yield_pct.toFixed(2) + "%" : "N/A"} · ${L("SBC拖累", "SBC Drag")} ${ce.sbc_dilution_drag_pct != null ? ce.sbc_dilution_drag_pct.toFixed(2) + "%" : "N/A"}`,
+      sub: (() => {
+        const capexMode = $("optCapex")?.value || "total_capex";
+        const sbcMode = $("optSbc")?.value || "deduct_from_fcf";
+        let fcfLbl, fcfVal;
+        if (capexMode === "maintenance_proxy") {
+          fcfLbl = L("维持 FCF Yield (扣SBC)", "Maint FCF Yield (ex-SBC)");
+          fcfVal = ce.maint_fcf_yield_pct;
+        } else if (sbcMode === "ignore") {
+          fcfLbl = L("标准 FCF Yield", "Std FCF Yield");
+          fcfVal = ce.standard_fcf_yield_pct;
+        } else {
+          fcfLbl = L("真实 FCF Yield", "True FCF Yield");
+          fcfVal = ce.owner_earnings_fcf_yield_pct;
+        }
+        return `${fcfLbl} ${fcfVal != null ? fcfVal.toFixed(2) + "%" : "N/A"} · ${L("SBC拖累", "SBC Drag")} ${ce.sbc_dilution_drag_pct != null ? ce.sbc_dilution_drag_pct.toFixed(2) + "%" : "N/A"}`;
+      })(),
     },
   ];
 
@@ -724,19 +786,130 @@ function renderKpis(d) {
     .join("");
 }
 
+function fmtBarPrice(v) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return "N/A";
+  const n = Number(v);
+  return Math.abs(n) >= 100 ? n.toFixed(0) : n.toFixed(1);
+}
+
+function wrapAxisNote(raw, maxUnits = 54) {
+  const clean = String(raw || "").replace(/[{}]/g, "").trim();
+  if (!clean) return "";
+  const charUnits = (ch) => (ch.charCodeAt(0) > 255 ? 2 : 1);
+  let total = 0;
+  for (const ch of clean) total += charUnits(ch);
+  if (total <= maxUnits) return clean;
+
+  // Prefer a balanced 2-line wrap near natural punctuation or spaces
+  const target = Math.min(maxUnits, Math.ceil(total / 2) + 4);
+  const lines = [];
+  let cur = "";
+  let curUnits = 0;
+  let lastBreakIdx = -1;
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    const u = charUnits(ch);
+    cur += ch;
+    curUnits += u;
+    if ("，。；：、,; ".includes(ch)) {
+      lastBreakIdx = cur.length;
+    }
+    const limit = lines.length === 0 ? target : maxUnits;
+    if (curUnits >= limit) {
+      if (lastBreakIdx > Math.floor(cur.length * 0.45)) {
+        lines.push(cur.slice(0, lastBreakIdx).trim());
+        cur = cur.slice(lastBreakIdx).trimStart();
+      } else {
+        lines.push(cur.trim());
+        cur = "";
+      }
+      curUnits = 0;
+      for (const c2 of cur) curUnits += charUnits(c2);
+      lastBreakIdx = -1;
+      if (lines.length === 2) {
+        if (cur.length > 0 || i < clean.length - 1) {
+          lines[1] = lines[1].replace(/[，。；：、,;\s]+$/, "") + "…";
+        }
+        return lines.join("\n");
+      }
+    }
+  }
+  if (cur.trim()) lines.push(cur.trim());
+  return lines.slice(0, 2).join("\n");
+}
+
 function renderFootballField(d) {
   const ff = d.football_field;
   const spot = ff.current_price;
   const ct = getChartTheme();
 
   $("ffSubline").textContent = L(
-    `水平区间条 = 低位 — 中枢(◆) — 高位，红色虚线 = 当前股价 (${fmtNum(spot, 2, "$")})，点击任意条带可溯源审计`,
-    `Horizontal bar = Low — Mid(◆) — High; dashed line = Spot Price (${fmtNum(spot, 2, "$")}). Click any band to inspect provenance.`
+    `水平区间条 = 低位 — 中枢(◆) — 高位，红虚线 = 现价 (${fmtNum(spot, 2, "$")})，点击左侧锚点名称或条带即可零黑盒溯源`,
+    `Horizontal bar = Low — Mid(◆) — High; dashed line = Spot (${fmtNum(spot, 2, "$")}). Click any left-side anchor or bar for white-box provenance.`
   );
   const regBadge = $("ffRegimeBadge");
   const rawRegime = ff.valuation_regime || "INCOMPLETE_ANCHORS";
-  regBadge.textContent = mapLbl("REGIME", REGIME_ZH, rawRegime);
-  regBadge.title = `${rawRegime}${ff.regime_reason ? " · " + ff.regime_reason : ""}`;
+  const regBaseLbl = mapLbl("REGIME", REGIME_ZH, rawRegime);
+  const triggers = Array.isArray(ff.regime_triggers) ? ff.regime_triggers : [];
+
+  const fmtTriggerShort = (t) => {
+    const code = t.code;
+    if (code === "REVERSE_SOLVER_CENSORED_ABOVE_MAX") {
+      return L("求解触上限", "Solver Hit Max");
+    }
+    if (code === "REVERSE_SOLVER_CENSORED_BELOW_MIN") {
+      return L("求解触下限", "Solver Hit Min");
+    }
+    if (code === "EXPECTATIONS_GAP_HIGH") {
+      const n = Number(t.actual);
+      const v = Number.isFinite(n) ? `${n >= 0 ? "+" : ""}${n.toFixed(1)}pp` : String(t.actual ?? "");
+      return L(`预期差 ${v}`, `Gap ${v}`);
+    }
+    if (code === "ANCHOR_DISPERSION_HIGH") {
+      const n = Number(t.actual);
+      const v = Number.isFinite(n) ? n.toFixed(2) : String(t.actual ?? "");
+      return L(`三锚 CV ${v}`, `CV ${v}`);
+    }
+    return "";
+  };
+
+  if (rawRegime === "EXTREME_EXPECTATIONS_DIVERGENCE" && triggers.length) {
+    const shortTags = triggers.map(fmtTriggerShort).filter(Boolean);
+    regBadge.textContent = shortTags.length ? `${regBaseLbl} · ${shortTags.join(" · ")}` : regBaseLbl;
+  } else {
+    regBadge.textContent = regBaseLbl;
+  }
+
+  // Build rich multi-line hover tooltip with full 3-rule checklist for red-flag regime
+  const tipLines = [rawRegime];
+  if (ff.regime_reason) tipLines.push(ff.regime_reason);
+  if (rawRegime === "EXTREME_EXPECTATIONS_DIVERGENCE") {
+    const val = d.valuation_report || {};
+    const expGap = val.expectations_gap_pp;
+    const revSt = (val.reverse_dcf || val.reverse_implied_roe || val.reverse_ffo_dcf || {}).status || "N/A";
+    const dispCv = ff.anchor_dispersion_cv ?? val.anchor_dispersion_cv;
+    const codes = new Set(triggers.map((t) => t.code));
+    const hitGap = codes.has("EXPECTATIONS_GAP_HIGH");
+    const hitBound = codes.has("REVERSE_SOLVER_CENSORED_ABOVE_MAX") || codes.has("REVERSE_SOLVER_CENSORED_BELOW_MIN");
+    const hitCv = codes.has("ANCHOR_DISPERSION_HIGH");
+    const solverZh = {
+      converged: L("已收敛", "Converged"),
+      censored_above_max: L("超出上限截断", "Censored above max"),
+      censored_below_min: L("低于下限截断", "Censored below min"),
+    }[revSt] || revSt;
+    tipLines.push(L("─── 三项红灯判定核对（命中任意 1 条即触发）───", "─── 3-Rule Divergence Checklist (any 1 triggers) ───"));
+    tipLines.push(
+      `${hitGap ? "✓" : "✕"} ${L("预期差", "Expectations Gap")}: ${expGap != null ? `${Number(expGap) >= 0 ? "+" : ""}${Number(expGap).toFixed(1)}pp` : "N/A"} (${L("阈值 ≥ +12.0pp", "threshold >= +12.0pp")})`
+    );
+    tipLines.push(
+      `${hitBound ? "✓" : "✕"} ${L("反向求解状态", "Reverse Solver")}: ${solverZh} (${L("触及上下限边界即触发", "triggers if censored at bounds")})`
+    );
+    tipLines.push(
+      `${hitCv ? "✓" : "✕"} ${L("三锚离散度 CV", "Anchor Dispersion CV")}: ${dispCv != null ? Number(dispCv).toFixed(3) : "N/A"} (${L("阈值 ≥ 0.65", "threshold >= 0.65")})`
+    );
+  }
+  regBadge.title = tipLines.join("\n");
   regBadge.className = "badge " + (
     ["PRICED_BELOW_FLOOR", "CONSERVATIVE_EXPECTATIONS", "FAIR_VALUE_RANGE"].includes(rawRegime)
       ? "b-ok"
@@ -757,14 +930,19 @@ function renderFootballField(d) {
     divEl.style.display = "none";
   }
 
-  const plotBands = (ff.bands || []).filter((b) => b.anchor_id !== "anchor_1" && (b.mid != null || b.low != null || b.high != null));
+  // Include ALL anchors (Anchor 1 at top, Anchors 2-7, optional SOTP, plus any unplotted anchors)
+  const bandsAll = ff.bands || [];
+  const plotRows = bandsAll.map((b) => ({
+    ...b,
+    is_anchor1: b.anchor_id === "anchor_1",
+    is_unplotted: b.anchor_id !== "anchor_1" && b.mid == null && b.low == null && b.high == null,
+  }));
 
   // Optional 52-week trading range reference bar (strictly excluded from anchor medians/audit)
   const has52w =
     ff.fifty_two_week_low != null &&
     ff.fifty_two_week_high != null &&
     ff.fifty_two_week_high > ff.fifty_two_week_low;
-  const plotRows = [...plotBands];
   if (has52w) {
     plotRows.push({
       anchor_id: "__ref_52w__",
@@ -788,6 +966,8 @@ function renderFootballField(d) {
   const chart = state.charts.football;
 
   if (!plotRows.length) {
+    dom.style.height = "300px";
+    chart.resize();
     chart.clear();
     chart.setOption(
       {
@@ -798,7 +978,7 @@ function renderFootballField(d) {
             left: "center",
             top: "middle",
             style: {
-              text: L("暂无可绘制的价格区间锚点", "No plottable valuation anchor ranges"),
+              text: L("暂无可绘制的估值锚点", "No valuation anchors available"),
               fill: ct.muted,
               font: "600 15px sans-serif",
             },
@@ -811,16 +991,38 @@ function renderFootballField(d) {
   }
 
   const rows = [...plotRows].reverse();
-  const labels = rows.map((b) => `${b.anchor_num} · ${b.name}`);
+  const appFullTag = (b) => {
+    if (b.is_ref) return `{ref|${L("参考", "Ref")}}`;
+    const lbl = mapLbl("APPLICABILITY", APPLICABILITY_ZH, b.applicability);
+    if (b.applicability === "primary") return `{primary|${lbl}}`;
+    if (b.applicability === "secondary") return `{secondary|${lbl}}`;
+    if (b.applicability === "caution") return `{caution|${lbl}}`;
+    return `{ref|${lbl}}`;
+  };
+  const labels = rows.map((b) => {
+    const safeTitle = String(`${b.anchor_num} · ${b.name}`).replace(/[{}]/g, "");
+    const auditHint = b.is_ref ? "" : `  {audit|${L("溯源↗", "Audit↗")}}`;
+    const head = `${appFullTag(b)}  {title|${safeTitle}}${auditHint}`;
+    const note = wrapAxisNote(b.applicability_note || "", isEn() ? 58 : 54);
+    if (!note) return head;
+    const noteLines = note.split("\n").map((ln) => `{note|${ln}}`).join("\n");
+    return `${head}\n${noteLines}`;
+  });
+  const targetH = Math.max(380, rows.length * 76 + 64);
+  if (dom.style.height !== `${targetH}px`) {
+    dom.style.height = `${targetH}px`;
+    chart.resize();
+  }
   const allVals = [];
-  if (spot) allVals.push(spot);
+  if (spot && spot > 0) allVals.push(spot);
   rows.forEach((b) => {
     [b.low, b.mid, b.high].forEach((x) => {
       if (x != null && x > 0) allVals.push(x);
     });
   });
-  const xMin = Math.max(0, Math.floor(Math.min(...allVals) * 0.82));
-  const xMax = Math.ceil(Math.max(...allVals) * 1.24);
+  const xMin = allVals.length ? Math.max(0, Math.floor(Math.min(...allVals) * 0.82)) : 0;
+  const xMax = allVals.length ? Math.ceil(Math.max(...allVals) * 1.24) : 100;
+  const xMidFallback = (xMin + xMax) / 2;
 
   const colorByApp = {
     primary: ct.primary,
@@ -830,30 +1032,69 @@ function renderFootballField(d) {
   };
 
   const customData = rows.map((b, idx) => {
+    if (b.is_anchor1) {
+      const xSpot = spot && spot > 0 ? spot : xMidFallback;
+      return [idx, xSpot, xSpot, xSpot, b.applicability, b.anchor_id];
+    }
+    if (b.is_unplotted) {
+      return [idx, xMidFallback, xMidFallback, xMidFallback, b.applicability, b.anchor_id];
+    }
     const lo = b.low ?? b.mid ?? b.high;
     const hi = b.high ?? b.mid ?? b.low;
     const mid = b.mid ?? (lo + hi) / 2;
     return [idx, lo, hi, mid, b.applicability, b.anchor_id];
   });
 
+  const estTextWidth = (str) => {
+    let units = 0;
+    for (const ch of String(str || "")) units += ch.charCodeAt(0) > 255 ? 2 : 1;
+    return units * 6.8 + 20;
+  };
+
   const option = {
     backgroundColor: "transparent",
-    grid: { left: 16, right: 120, top: 40, bottom: 32, containLabel: true },
+    grid: { left: 14, right: 230, top: 38, bottom: 28, containLabel: true },
     tooltip: {
       trigger: "item",
       backgroundColor: ct.tooltipBg,
       borderColor: ct.tooltipBorder,
       textStyle: { color: ct.tooltipText, fontSize: 13.5 },
+      extraCssText: "max-width: 420px; white-space: normal;",
       formatter: (params) => {
         const idx = params.value?.[0];
         const b = rows[idx];
         if (!b) return "";
+        const headlineRow = b.headline_metric ? `${L("核心读数", "Metric")}: <b>${esc(b.headline_metric)}</b><br/>` : "";
+        const clickHint = b.is_ref
+          ? ""
+          : `<div style="margin-top:4px; opacity:.75; font-size:12px;">💡 ${L("点击左侧锚点名称或图形打开零黑盒溯源抽屉", "Click left anchor label or bar to open white-box provenance drawer")}</div>`;
+        if (b.is_anchor1) {
+          return (
+            `<strong>${esc(b.anchor_num)} · ${esc(b.name)}</strong><br/>` +
+            `${L("锚定现价", "Anchored at Spot")}: <b>${fmtNum(spot, 2, "$")}</b><br/>` +
+            headlineRow +
+            `${L("适用性", "Applicability")}: <b>${esc(mapLbl("APPLICABILITY", APPLICABILITY_ZH, b.applicability))}</b> — ${esc(b.applicability_note)}<br/>` +
+            `<span style="opacity:.78;">${L("来源", "Source")}: ${esc(b.provenance?.source)} (${esc(b.provenance?.as_of || "N/A")})</span>` +
+            clickHint
+          );
+        }
+        let extraCapRow = "";
+        if (b.anchor_id === "anchor_7" && d.capital_efficiency) {
+          const ce = d.capital_efficiency;
+          const sp = ce.roic_wacc_spread_pp != null ? `${ce.roic_wacc_spread_pp >= 0 ? "+" : ""}${ce.roic_wacc_spread_pp.toFixed(1)}pp` : "N/A";
+          extraCapRow =
+            `ROIC / WACC: <b>${fmtNum(ce.roic_pct, 1, "", "%")}</b> / <b>${fmtNum(ce.wacc_pct, 2, "", "%")}</b> (${L("价差", "Spread")} ${sp})<br/>` +
+            `${L("股息 + 回购 − SBC", "Div + Buyback − SBC")}: <b>${fmtNum(ce.dividend_yield_pct, 2, "", "%")} + ${fmtNum(ce.buyback_yield_pct, 2, "", "%")} − ${fmtNum(ce.sbc_dilution_drag_pct, 2, "", "%")}</b> = <b>${fmtSignedPct(ce.net_shareholder_yield_pct, 2)}</b><br/>`;
+        }
         return (
           `<strong>${esc(b.anchor_num)} · ${esc(b.name)}</strong><br/>` +
           `${L("低位", "Low")}: <b>${fmtNum(b.low, 2, "$")}</b> · ${L("中枢", "Mid")}: <b>${fmtNum(b.mid, 2, "$")}</b> · ${L("高位", "High")}: <b>${fmtNum(b.high, 2, "$")}</b><br/>` +
           `${L("较现价", "vs Spot")}: <b>${fmtSignedPct(b.vs_spot_mid_pct)}</b><br/>` +
-          `${L("适用性", "Applicability")}: ${esc(mapLbl("APPLICABILITY", APPLICABILITY_ZH, b.applicability))} — ${esc(b.applicability_note)}<br/>` +
-          `<span style="opacity:.75;">${L("来源", "Source")}: ${esc(b.provenance?.source)} (${esc(b.provenance?.as_of || "N/A")})</span>`
+          headlineRow +
+          extraCapRow +
+          `${L("适用性", "Applicability")}: <b>${esc(mapLbl("APPLICABILITY", APPLICABILITY_ZH, b.applicability))}</b> — ${esc(b.applicability_note)}<br/>` +
+          `<span style="opacity:.78;">${L("来源", "Source")}: ${esc(b.provenance?.source)} (${esc(b.provenance?.as_of || "N/A")})</span>` +
+          clickHint
         );
       },
     },
@@ -867,12 +1108,69 @@ function renderFootballField(d) {
     yAxis: {
       type: "category",
       data: labels,
+      triggerEvent: true,
       axisLabel: {
         color: ct.text,
         fontSize: 13.5,
         fontWeight: 600,
-        margin: 12,
+        margin: 14,
         overflow: "none",
+        rich: {
+          title: {
+            color: ct.text,
+            fontSize: 13.5,
+            fontWeight: 700,
+            lineHeight: 21,
+          },
+          audit: {
+            color: ct.primary,
+            fontSize: 11.5,
+            fontWeight: 600,
+          },
+          note: {
+            color: ct.muted,
+            fontSize: 11.5,
+            fontWeight: 400,
+            lineHeight: 16,
+            padding: [2, 0, 0, 0],
+          },
+          primary: {
+            color: ct.primary,
+            borderColor: ct.primary,
+            borderWidth: 1,
+            borderRadius: 4,
+            padding: [2, 6],
+            fontSize: 11.5,
+            fontWeight: 700,
+          },
+          secondary: {
+            color: ct.secondary,
+            borderColor: ct.secondary,
+            borderWidth: 1,
+            borderRadius: 4,
+            padding: [2, 6],
+            fontSize: 11.5,
+            fontWeight: 700,
+          },
+          caution: {
+            color: ct.caution,
+            borderColor: ct.caution,
+            borderWidth: 1,
+            borderRadius: 4,
+            padding: [2, 6],
+            fontSize: 11.5,
+            fontWeight: 700,
+          },
+          ref: {
+            color: ct.muted,
+            borderColor: ct.muted,
+            borderWidth: 1,
+            borderRadius: 4,
+            padding: [2, 6],
+            fontSize: 11.5,
+            fontWeight: 700,
+          },
+        },
       },
       axisLine: { lineStyle: { color: ct.axisLine } },
     },
@@ -894,10 +1192,87 @@ function renderFootballField(d) {
           const width = Math.max(pHi[0] - pLo[0], 7);
           const startX = pHi[0] - pLo[0] < 7 ? pMid[0] - 3.5 : pLo[0];
           const b = rows[yIdx];
+
+          // Anchor 1: spot-anchored expectations marker + dynamic-side callout badge
+          if (b.is_anchor1) {
+            const labelTxt = b.headline_metric || L("无隐含预期数据", "N/A");
+            const chartW = api.getWidth();
+            const pillW = Math.min(Math.max(estTextWidth(labelTxt), 120), Math.max(220, chartW - params.coordSys.x - 30));
+            const placeRight = pMid[0] + 14 + pillW <= chartW - 10;
+            const pillX = placeRight ? pMid[0] + 14 : Math.max(params.coordSys.x + 6, pMid[0] - 14 - pillW);
+            return {
+              type: "group",
+              children: [
+                {
+                  type: "polygon",
+                  shape: {
+                    points: [
+                      [pMid[0], pMid[1] - 9],
+                      [pMid[0] + 8, pMid[1]],
+                      [pMid[0], pMid[1] + 9],
+                      [pMid[0] - 8, pMid[1]],
+                    ],
+                  },
+                  style: { fill: color, stroke: ct.diamondStroke, lineWidth: 1.8 },
+                },
+                {
+                  type: "rect",
+                  shape: { x: pillX, y: pMid[1] - 13, width: pillW, height: 26, r: 6 },
+                  style: {
+                    fill: color,
+                    opacity: state.resolvedTheme === "light" ? 0.14 : 0.22,
+                    stroke: color,
+                    lineWidth: 1.4,
+                  },
+                },
+                {
+                  type: "text",
+                  style: {
+                    x: pillX + 10,
+                    y: pMid[1],
+                    text: labelTxt,
+                    fill: ct.text,
+                    font: "700 12.5px sans-serif",
+                    verticalAlign: "middle",
+                  },
+                },
+              ],
+            };
+          }
+
+          // Unplotted / N/A anchor (no numeric price range)
+          if (b.is_unplotted) {
+            const naTxt = L("暂无价格区间（点击左侧溯源）", "No price range (click left to audit)");
+            const midX = params.coordSys.x + params.coordSys.width / 2;
+            const boxW = estTextWidth(naTxt);
+            return {
+              type: "group",
+              children: [
+                {
+                  type: "rect",
+                  shape: { x: midX - boxW / 2, y: pMid[1] - 12, width: boxW, height: 24, r: 6 },
+                  style: { fill: ct.na, opacity: 0.1, stroke: ct.muted, lineWidth: 1, lineDash: [4, 3] },
+                },
+                {
+                  type: "text",
+                  style: {
+                    x: midX,
+                    y: pMid[1],
+                    text: naTxt,
+                    fill: ct.muted,
+                    font: "600 12px sans-serif",
+                    textAlign: "center",
+                    verticalAlign: "middle",
+                  },
+                },
+              ],
+            };
+          }
+
           if (b.is_ref) {
             const pctPos =
               spot != null && hi > lo ? Math.max(0, Math.min(100, ((spot - lo) / (hi - lo)) * 100)) : null;
-            const refTxt = `$${Number(lo).toFixed(0)}–$${Number(hi).toFixed(0)}` + (pctPos != null ? ` (${pctPos.toFixed(0)}%)` : "");
+            const refTxt = `$${fmtBarPrice(lo)}–$${fmtBarPrice(hi)}` + (pctPos != null ? ` (${pctPos.toFixed(0)}%)` : "");
             return {
               type: "group",
               children: [
@@ -921,6 +1296,10 @@ function renderFootballField(d) {
             };
           }
           const vsStr = b.vs_spot_mid_pct != null ? ` (${fmtSignedPct(b.vs_spot_mid_pct, 0)})` : "";
+          const hasBand = b.low != null && b.high != null && Math.abs(hi - lo) >= 0.5;
+          const valLabel = hasBand
+            ? `$${fmtBarPrice(lo)} – $${Number(mid).toFixed(1)} – $${fmtBarPrice(hi)}${vsStr}`
+            : `$${Number(mid).toFixed(1)}${vsStr}`;
 
           return {
             type: "group",
@@ -947,9 +1326,9 @@ function renderFootballField(d) {
                 style: {
                   x: Math.max(pHi[0], pMid[0]) + 10,
                   y: pMid[1],
-                  text: `$${Number(mid).toFixed(1)}${vsStr}`,
+                  text: valLabel,
                   fill: ct.text,
-                  font: "700 13px sans-serif",
+                  font: "700 12.5px sans-serif",
                   verticalAlign: "middle",
                 },
               },
@@ -982,9 +1361,31 @@ function renderFootballField(d) {
 
   chart.setOption(option, true);
   chart.off("click");
+  chart.off("mouseover");
+  chart.off("mouseout");
   chart.on("click", (params) => {
+    if (params.componentType === "yAxis") {
+      const idx = typeof params.dataIndex === "number" ? params.dataIndex : labels.indexOf(params.value);
+      const b = rows[idx];
+      if (b && b.anchor_id && b.anchor_id !== "__ref_52w__") openAnchorAudit(b.anchor_id);
+      return;
+    }
     const aid = params.value?.[5];
     if (aid && aid !== "__ref_52w__") openAnchorAudit(aid);
+  });
+  chart.on("mouseover", (params) => {
+    if (params.componentType === "yAxis") {
+      const idx = typeof params.dataIndex === "number" ? params.dataIndex : labels.indexOf(params.value);
+      const b = rows[idx];
+      if (b && b.anchor_id && b.anchor_id !== "__ref_52w__") {
+        chart.getZr().setCursorStyle("pointer");
+      }
+    }
+  });
+  chart.on("mouseout", (params) => {
+    if (params.componentType === "yAxis") {
+      chart.getZr().setCursorStyle("default");
+    }
   });
 }
 
@@ -992,44 +1393,36 @@ function renderApplicability(d) {
   const app = d.applicability;
   const badge = $("appVerdictBadge");
   const mapVerdict = {
-    sufficient: { cls: "b-ok", label: L("高度适用", "Highly Applicable") },
-    needs_supplement: { cls: "b-warn", label: L("需补充/分歧", "Supplement / Check") },
-    structural_gap: { cls: "b-err", label: L("结构性盲区", "Structural Gap") },
+    sufficient: { cls: "b-ok", label: L("适用性: 高度适用", "Applicability: High") },
+    needs_supplement: { cls: "b-warn", label: L("适用性: 需补充/分歧", "Applicability: Check") },
+    structural_gap: { cls: "b-err", label: L("适用性: 结构性盲区", "Applicability: Gap") },
   };
   const vm = mapVerdict[app.verdict_level] || mapVerdict.needs_supplement;
   badge.className = `badge ${vm.cls}`;
   badge.textContent = vm.label;
 
-  $("appSummary").innerHTML = `<strong>${esc(app.verdict_title)}</strong><div class="muted" style="margin-top:4px;">${esc(app.summary)}</div>`;
+  $("appSummary").innerHTML = `<strong>${esc(app.verdict_title)}</strong><span class="muted"> · ${esc(app.summary)}</span>`;
   $("appTags").innerHTML = (app.detected_archetypes || [])
     .map((t) => `<span class="badge b-info">${esc(t)}</span>`)
     .join("");
 
   const warns = [];
   if (app.sector_bubble_warning) {
-    warns.push(`<div class="banner banner-err" style="margin-bottom:9px;">⚠️ ${esc(app.sector_bubble_warning)}</div>`);
+    warns.push(`<div class="banner banner-err" style="margin-top:9px; margin-bottom:0;">⚠️ ${esc(app.sector_bubble_warning)}</div>`);
   }
   if (app.missing_specialized_anchors?.length) {
-    warns.push(`<div class="banner banner-warn" style="margin-bottom:9px;">${L("缺失/待补锚：", "Missing / Suggested Anchors: ")}${esc(app.missing_specialized_anchors.join(L("；", "; ")))}</div>`);
+    const missingTxt = app.missing_specialized_anchors.join(L("；", "; "));
+    const hasSotp = /SOTP/i.test(missingTxt);
+    const sotpBtn = hasSotp
+      ? ` <button type="button" class="audit-link" data-jump-sotp="1" style="margin-left:6px;">${L("前往补齐 SOTP ↓", "Jump to SOTP ↓")}</button>`
+      : "";
+    warns.push(`<div class="banner banner-warn" style="margin-top:9px; margin-bottom:0;">${L("缺失/待补锚：", "Missing / Suggested Anchors: ")}${esc(missingTxt)}${sotpBtn}</div>`);
   }
   $("appWarnings").innerHTML = warns.join("");
-
-  const statusPill = {
-    primary: `<span class="badge b-ok">${L("主参考", "Primary")}</span>`,
-    secondary: `<span class="badge b-info">${L("辅助", "Secondary")}</span>`,
-    caution: `<span class="badge b-warn">${L("谨慎/易失真", "Caution")}</span>`,
-    not_applicable: `<span class="badge">${L("不适用", "N/A")}</span>`,
-  };
-  $("appMatrix").innerHTML = (app.anchor_matrix || [])
-    .map(
-      (item) =>
-        `<div class="app-item"><div class="app-item-head"><span>${esc(item.anchor_name)}</span>${statusPill[item.status] || ""}</div><div class="muted">${esc(item.reason)}</div></div>`
-    )
-    .join("");
 }
 
 // ---------------------------------------------------------------------------
-// Tab 1: Forensic Quality (Localized Chinese Red Flags & Signals)
+// Tab 2: Forensic Quality (Localized Chinese Red Flags & Signals)
 // ---------------------------------------------------------------------------
 
 function renderQuality(d) {
@@ -1183,35 +1576,8 @@ function renderQuality(d) {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 2: Anchors Table, Sensitivity, SBC, Capital Efficiency, Peers, SOTP
+// Tab 1: Sensitivity, SBC, Capital Efficiency, Peers, SOTP
 // ---------------------------------------------------------------------------
-
-function renderAnchorsTable(d) {
-  const tbody = $("anchorsTable").querySelector("tbody");
-  const statusMap = {
-    primary: `<span class="badge b-ok">${L("主参考", "Primary")}</span>`,
-    secondary: `<span class="badge b-info">${L("辅助", "Secondary")}</span>`,
-    caution: `<span class="badge b-warn">${L("谨慎", "Caution")}</span>`,
-    not_applicable: `<span class="badge">${L("不适用", "N/A")}</span>`,
-  };
-  tbody.innerHTML = (d.football_field.bands || [])
-    .map((b) => {
-      const cls = b.vs_spot_mid_pct == null ? "" : b.vs_spot_mid_pct >= 0 ? "pos" : "neg";
-      return `<tr>
-        <td><strong>${esc(b.anchor_num)}</strong></td>
-        <td>${esc(b.name)}</td>
-        <td class="num">${fmtNum(b.low, 2, "$")}</td>
-        <td class="num"><strong>${fmtNum(b.mid, 2, "$")}</strong></td>
-        <td class="num">${fmtNum(b.high, 2, "$")}</td>
-        <td class="num ${cls}">${fmtSignedPct(b.vs_spot_mid_pct)}</td>
-        <td style="white-space:normal; max-width:240px;">${esc(b.headline_metric)}</td>
-        <td>${statusMap[b.applicability] || ""}</td>
-        <td style="white-space:normal; max-width:200px; color:var(--muted); font-size:12.5px;">${esc(b.provenance?.source)}<br/>${esc(b.provenance?.as_of || "")}</td>
-        <td><button class="audit-link" data-aid="${esc(b.anchor_id)}">${L("溯源", "Audit")}</button></td>
-      </tr>`;
-    })
-    .join("");
-}
 
 function renderSensitivityAndSbc(d) {
   const val = d.valuation_report || {};
@@ -1274,21 +1640,7 @@ function renderSensitivityAndSbc(d) {
 }
 
 function renderCapitalAndConsensus(d) {
-  const ce = d.capital_efficiency || {};
   const cons = d.consensus || {};
-  const kvs = [
-    [L("ROIC (投入资本回报率)", "ROIC (Return on Invested Capital)"), fmtNum(ce.roic_pct, 2, "", "%")],
-    [L("WACC / 折现率", "WACC / Discount Rate"), fmtNum(ce.wacc_pct, 2, "", "%")],
-    [L("ROIC − WACC 价值创造价差", "ROIC − WACC Value Spread"), ce.roic_wacc_spread_pp != null ? `${ce.roic_wacc_spread_pp >= 0 ? "+" : ""}${ce.roic_wacc_spread_pp.toFixed(2)} pp` : "N/A"],
-    [L("标准 FCF Yield / 真实 FCF Yield (扣SBC)", "Standard FCF Yield / True FCF Yield (ex-SBC)"), `${fmtNum(ce.standard_fcf_yield_pct, 2, "", "%")} / ${fmtNum(ce.owner_earnings_fcf_yield_pct, 2, "", "%")}`],
-    [L("维持 CapEx FCF Yield / EV FCF Yield", "Maint-CapEx FCF Yield / EV FCF Yield"), `${fmtNum(ce.maint_fcf_yield_pct, 2, "", "%")} / ${fmtNum(ce.ev_fcf_yield_pct, 2, "", "%")}`],
-    [L("股息率 + 回购率 − SBC 稀释", "Dividend + Buyback − SBC Dilution"), `${fmtNum(ce.dividend_yield_pct, 2, "", "%")} + ${fmtNum(ce.buyback_yield_pct, 2, "", "%")} − ${fmtNum(ce.sbc_dilution_drag_pct, 2, "", "%")}`],
-    [L("真实净股东回报率", "Net Shareholder Return Yield"), fmtSignedPct(ce.net_shareholder_yield_pct, 2)],
-    [L("目标现金回报率反推价带", "Target Cash Yield Implied Band"), `${fmtNum(ce.implied_price_low, 2, "$")} – ${fmtNum(ce.implied_price_mid, 2, "$")} – ${fmtNum(ce.implied_price_high, 2, "$")}`],
-  ];
-  $("capEffBox").innerHTML = kvs.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join("") +
-    `<div class="muted" style="font-size:13px; margin-top:7px;">${esc(ce.source_note || "")}</div>`;
-
   const fwdRevG = cons.revenue_growth_next_y_pct != null ? `${fmtSignedPct(cons.revenue_growth_next_y_pct, 1)} (+1Y)` : (cons.revenue_growth_est_pct != null ? `${fmtSignedPct(cons.revenue_growth_est_pct, 1)} (TTM)` : "N/A");
   const fwdEpsG = cons.eps_growth_next_y_pct != null ? `${fmtSignedPct(cons.eps_growth_next_y_pct, 1)} (+1Y)` : (cons.earnings_growth_est_pct != null ? `${fmtSignedPct(cons.earnings_growth_est_pct, 1)} (TTM)` : "N/A");
   const ckvs = [
@@ -2148,6 +2500,69 @@ async function buildPrompt() {
   }
 }
 
+async function generatePromptAnalysisViaLLM() {
+  if (!state.data) return;
+  const sym = state.data.ticker;
+  const params = getQueryOptions();
+  if (state.data.is_demo) params.set("demo", "true");
+  const body = {
+    template: $("promptTemplate").value,
+    include_quality: $("chkQuality").checked,
+    include_anchors: $("chkAnchors").checked,
+    include_applicability: $("chkApp").checked,
+    include_financials: $("chkFin").checked,
+    include_earnings_card: $("chkEarnCard").checked,
+    include_ecosystem: $("chkEco").checked,
+    quarters_count: 8,
+    custom_focus: $("promptCustomFocus").value,
+    title: $("noteTitle").value.trim(),
+  };
+  const btn = $("btnGeneratePromptLLM");
+  if (btn) btn.disabled = true;
+  showLoading(
+    `[${sym}] ${L(
+      `正在调用本机 LLM (${state.llmModel || "OpenAI"}) 生成深度分析并存档（约 10–40 秒）...`,
+      `Generating and archiving research analysis via local LLM (${state.llmModel || "OpenAI"}, ~10–40s)...`
+    )}`
+  );
+  try {
+    const res = await apiJson(`/api/stock/${encodeURIComponent(sym)}/prompt/generate-llm?${params.toString()}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    $("promptOutput").value = res.prompt_markdown || "";
+    $("promptStats").textContent = L(
+      `${res.char_count} 字符 · 约 ${res.approx_tokens} tokens`,
+      `${res.char_count} chars · ~${res.approx_tokens} tokens`
+    );
+    $("noteTitle").value = "";
+    showAlert(
+      [
+        L(
+          `已通过本机 LLM (${res.model_used}) 生成并存档 ${sym} 深度分析，可在右侧「历史 AI 分析存档」查看。`,
+          `Generated and archived ${sym} research analysis via local LLM (${res.model_used}). See Archived AI Notes on the right.`
+        ),
+      ],
+      "ok"
+    );
+    await loadNotes(sym);
+  } catch (err) {
+    showAlert(
+      [
+        `${L(
+          "本机 LLM 生成失败（可改用「一键复制」手工粘贴给外部 AI）：",
+          "Local LLM generation failed (you can still copy the prompt manually): "
+        )}${err.message}`,
+      ],
+      "err"
+    );
+  } finally {
+    hideLoading();
+    if (btn) btn.disabled = !state.llmConfigured;
+  }
+}
+
 async function loadNotes(ticker) {
   try {
     const list = await apiJson(`/api/stock/${encodeURIComponent(ticker)}/notes`);
@@ -2205,9 +2620,40 @@ function openAnchorAudit(anchorId) {
   const band = (state.data.football_field.bands || []).find((b) => b.anchor_id === anchorId);
   if (!band) return;
   const p = band.provenance || {};
+  const appBadgeCls = {
+    primary: "b-ok",
+    secondary: "b-info",
+    caution: "b-warn",
+    not_applicable: "",
+  };
+  const appLbl = mapLbl("APPLICABILITY", APPLICABILITY_ZH, band.applicability);
+  const vsStr = band.vs_spot_mid_pct != null ? ` (${fmtSignedPct(band.vs_spot_mid_pct)})` : "";
+  let capEffDetailHtml = "";
+  if (anchorId === "anchor_7" && state.data.capital_efficiency) {
+    const ce = state.data.capital_efficiency;
+    const ceRows = [
+      [L("ROIC (投入资本回报率)", "ROIC (Return on Invested Capital)"), fmtNum(ce.roic_pct, 2, "", "%")],
+      [L("WACC / 折现率", "WACC / Discount Rate"), fmtNum(ce.wacc_pct, 2, "", "%")],
+      [L("ROIC − WACC 价值创造价差", "ROIC − WACC Value Spread"), ce.roic_wacc_spread_pp != null ? `${ce.roic_wacc_spread_pp >= 0 ? "+" : ""}${ce.roic_wacc_spread_pp.toFixed(2)} pp` : "N/A"],
+      [L("标准 FCF Yield / 真实 FCF Yield (扣SBC)", "Standard FCF Yield / True FCF Yield (ex-SBC)"), `${fmtNum(ce.standard_fcf_yield_pct, 2, "", "%")} / ${fmtNum(ce.owner_earnings_fcf_yield_pct, 2, "", "%")}`],
+      [L("维持 CapEx FCF Yield / EV FCF Yield", "Maint-CapEx FCF Yield / EV FCF Yield"), `${fmtNum(ce.maint_fcf_yield_pct, 2, "", "%")} / ${fmtNum(ce.ev_fcf_yield_pct, 2, "", "%")}`],
+      [L("股息率 + 回购率 − SBC 稀释", "Dividend + Buyback − SBC Dilution"), `${fmtNum(ce.dividend_yield_pct, 2, "", "%")} + ${fmtNum(ce.buyback_yield_pct, 2, "", "%")} − ${fmtNum(ce.sbc_dilution_drag_pct, 2, "", "%")}`],
+      [L("真实净股东回报率", "Net Shareholder Return Yield"), fmtSignedPct(ce.net_shareholder_yield_pct, 2)],
+      [L("目标现金回报率反推价带", "Target Cash Yield Implied Band"), `${fmtNum(ce.implied_price_low, 2, "$")} – ${fmtNum(ce.implied_price_mid, 2, "$")} – ${fmtNum(ce.implied_price_high, 2, "$")}`],
+    ];
+    capEffDetailHtml = `
+      <h3 style="margin-top:14px; color:var(--cyan);">${L("资本效率与真实股东回报拆解", "Capital Efficiency &amp; Shareholder Return Breakdown")}</h3>
+      ${ceRows.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join("")}
+      ${ce.source_note ? `<div class="muted" style="font-size:12.5px; margin-top:6px;">${esc(ce.source_note)}</div>` : ""}
+    `;
+  }
   const html = `
     <div class="kv"><span>${L("锚点", "Anchor")}</span><span>${esc(band.anchor_num)} · ${esc(band.name)}</span></div>
-    <div class="kv"><span>${L("低 / 中 / 高", "Low / Mid / High")}</span><span>${fmtNum(band.low, 2, "$")} / ${fmtNum(band.mid, 2, "$")} / ${fmtNum(band.high, 2, "$")}</span></div>
+    <div class="kv"><span>${L("低 / 中 / 高", "Low / Mid / High")}</span><span>${fmtNum(band.low, 2, "$")} / ${fmtNum(band.mid, 2, "$")} / ${fmtNum(band.high, 2, "$")}${esc(vsStr)}</span></div>
+    ${band.headline_metric ? `<div class="kv"><span>${L("核心读数", "Headline Metric")}</span><span>${esc(band.headline_metric)}</span></div>` : ""}
+    <div class="kv"><span>${L("适用性评级", "Applicability")}</span><span><span class="badge ${appBadgeCls[band.applicability] || ""}">${esc(appLbl)}</span></span></div>
+    ${band.applicability_note ? `<div class="banner ${band.applicability === "caution" ? "banner-warn" : "banner-ok"}" style="margin-top:8px; margin-bottom:8px;"><strong>${L("适用性说明：", "Applicability Note: ")}</strong>${esc(band.applicability_note)}</div>` : ""}
+    ${capEffDetailHtml}
     <div class="kv"><span>${L("数据来源", "Source")}</span><span>${esc(p.source)}</span></div>
     <div class="kv"><span>${L("数据截止日", "As-of Date")}</span><span>${esc(p.as_of || "N/A")}</span></div>
     <div class="kv"><span>${L("抓取时间 (UTC)", "Fetched (UTC)")}</span><span>${esc(p.fetched_at || "N/A")}</span></div>
@@ -2333,10 +2779,14 @@ function bindEvents() {
     }
   });
 
-  // Anchor provenance links
-  $("anchorsTable").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-aid]");
-    if (btn) openAnchorAudit(btn.getAttribute("data-aid"));
+  // SOTP quick jump from applicability warning banner
+  $("appWarnings").addEventListener("click", (e) => {
+    const jump = e.target.closest("[data-jump-sotp]");
+    if (!jump) return;
+    const valBtn = document.querySelector('#mainTabs [data-tab="tabValuation"]');
+    if (valBtn && !valBtn.classList.contains("active")) valBtn.click();
+    const sotpEl = $("sotpPanel");
+    if (sotpEl) sotpEl.scrollIntoView({ behavior: "smooth", block: "center" });
   });
 
   // Sensitivity switch
@@ -2415,11 +2865,22 @@ function bindEvents() {
   $("btnGenerateEarningsLLM").addEventListener("click", generateEarningsCardViaLLM);
   $("btnSaveEarningsCard").addEventListener("click", savePastedEarningsCard);
   $("btnCopyEarningsPrompt").addEventListener("click", async () => {
-    const txt = $("earningsPromptOutput").value;
-    if (!txt) return;
-    await navigator.clipboard.writeText(txt);
-    $("btnCopyEarningsPrompt").textContent = "✓ 已复制";
-    setTimeout(() => ($("btnCopyEarningsPrompt").textContent = "📋 复制 Prompt"), 1600);
+    const btn = $("btnCopyEarningsPrompt");
+    const ta = $("earningsPromptOutput");
+    const origLabel = L("📋 复制 Prompt", "📋 Copy Prompt");
+    const txt = ta.value;
+    if (!txt) {
+      btn.textContent = L("请先生成 Prompt", "Build Prompt First");
+      setTimeout(() => (btn.textContent = origLabel), 1600);
+      return;
+    }
+    const ok = await copyTextToClipboard(txt, ta);
+    if (ok) {
+      btn.textContent = L("✓ 已复制", "✓ Copied");
+      setTimeout(() => (btn.textContent = origLabel), 1600);
+    } else {
+      showAlert([L("当前浏览器限制自动写入剪贴板，已为你全选 Prompt 文本，请按 Ctrl+C 复制。", "Clipboard write blocked by browser; text selected—press Ctrl+C / Cmd+C to copy.")], "warn");
+    }
   });
   $("btnToggleCompare").addEventListener("click", () => {
     state.compareMode = !state.compareMode;
@@ -2439,14 +2900,26 @@ function bindEvents() {
   $("ecoLimitSelect").addEventListener("change", () => loadEcosystem());
   $("ecoFilterStarred").addEventListener("change", () => loadEcosystem());
 
-  // Prompt builder & copy/download
+  // Prompt builder & copy/download/optional local LLM
   $("btnBuildPrompt").addEventListener("click", buildPrompt);
+  $("btnGeneratePromptLLM").addEventListener("click", generatePromptAnalysisViaLLM);
   $("btnCopyPrompt").addEventListener("click", async () => {
-    const txt = $("promptOutput").value;
-    if (!txt) return;
-    await navigator.clipboard.writeText(txt);
-    $("btnCopyPrompt").textContent = "✓ 已复制";
-    setTimeout(() => ($("btnCopyPrompt").textContent = "📋 一键复制"), 1600);
+    const btn = $("btnCopyPrompt");
+    const ta = $("promptOutput");
+    const origLabel = L("📋 一键复制", "📋 Copy");
+    const txt = ta.value;
+    if (!txt) {
+      btn.textContent = L("请先生成 Prompt", "Build Prompt First");
+      setTimeout(() => (btn.textContent = origLabel), 1600);
+      return;
+    }
+    const ok = await copyTextToClipboard(txt, ta);
+    if (ok) {
+      btn.textContent = L("✓ 已复制", "✓ Copied");
+      setTimeout(() => (btn.textContent = origLabel), 1600);
+    } else {
+      showAlert([L("当前浏览器限制自动写入剪贴板，已为你全选 Prompt 文本，请按 Ctrl+C 复制。", "Clipboard write blocked by browser; text selected—press Ctrl+C / Cmd+C to copy.")], "warn");
+    }
   });
   $("btnDownloadPrompt").addEventListener("click", () => {
     const txt = $("promptOutput").value;

@@ -483,3 +483,69 @@ def test_missing_quarter_date_anchored_yoy_and_qoq() -> None:
     assert by_label["2025-Q4"].revenue_yoy_pct == 20.0
     # 2025-Q3 has a 6-month gap from 2025-Q1 -> QoQ must be None, NOT computed against Q1!
     assert by_label["2025-Q3"].revenue_qoq_pct is None
+
+
+def test_regime_triggers_direct_and_legacy_fallback() -> None:
+    """Verify Build 1.1.3 structured regime_triggers consumption + legacy cached fallback."""
+    spot = SpotQuote(ticker="TEST", price=200.0, as_of="2026-12-28", source="yfinance", risk_free_rate_10y=0.04)
+    cons = ForwardConsensusData(ticker="TEST", target_low=180.0, target_median=210.0, target_high=240.0, source="yfinance")
+    pc = compute_peer_comps(
+        peers=[], peer_source="preset", industry_group="operating",
+        valuation_profile="profitable_compounder", valuation_report={}, consensus=cons, spot_price=200.0,
+    )
+
+    # 1. Direct consumption of Actor Build 1.1.3 structured regime_triggers (all 3 triggers)
+    val_v113 = {
+        "ticker": "TEST",
+        "valuation_method": "dcf",
+        "valuation_regime": "EXTREME_EXPECTATIONS_DIVERGENCE",
+        "expectations_gap_pp": 48.7,
+        "anchor_dispersion_cv": 1.123,
+        "reverse_dcf": {"status": "censored_above_max"},
+        "cross_validation": {
+            "regime": "EXTREME_EXPECTATIONS_DIVERGENCE",
+            "anchor_dispersion_cv": 1.123,
+            "regime_reason": "Reverse solver hit upper search boundary.",
+            "regime_triggers": [
+                {"code": "REVERSE_SOLVER_CENSORED_ABOVE_MAX", "metric": "solver_status", "actual": "censored_above_max", "threshold": "search_upper_bound", "message": "Reverse solver hit upper search boundary."},
+                {"code": "EXPECTATIONS_GAP_HIGH", "metric": "expectations_gap_pp", "actual": 48.7, "threshold": 12.0, "message": "Gap +48.7pp >= +12.0pp."},
+                {"code": "ANCHOR_DISPERSION_HIGH", "metric": "anchor_dispersion_cv", "actual": 1.123, "threshold": 0.65, "message": "CV = 1.123 >= 0.65."},
+            ],
+        },
+    }
+    ce = compute_capital_efficiency(valuation_report=val_v113, forensic_report=None, spot=spot, options=ValuationRequestOptions())
+    ff_zh = synthesize_football_field(
+        valuation_report=val_v113, forensic_report=None, spot=spot, consensus=cons,
+        peer_comps=pc, capital_efficiency=ce, sotp=None,
+        l1_val_cache_hit=True, l1_val_fetched_at="2026-12-28T00:00:00Z",
+        l2_consensus_cache_hit=True, l2_peers_cache_hit=True, l2_spot_cache_hit=True, lang="zh",
+    )
+    assert [t.code for t in ff_zh.regime_triggers] == [
+        "REVERSE_SOLVER_CENSORED_ABOVE_MAX",
+        "EXPECTATIONS_GAP_HIGH",
+        "ANCHOR_DISPERSION_HIGH",
+    ]
+    assert ff_zh.anchor_dispersion_cv == 1.123
+    assert "超出上限截断" in (ff_zh.regime_reason or "")
+    assert "+48.7pp" in (ff_zh.regime_reason or "")
+    assert "1.12" in (ff_zh.regime_reason or "")
+
+    # 2. Legacy cached payload (no regime_triggers field, NVDA-like CV-only trigger)
+    val_legacy_cv = {
+        "ticker": "NVDA",
+        "valuation_method": "dcf",
+        "valuation_regime": "EXTREME_EXPECTATIONS_DIVERGENCE",
+        "expectations_gap_pp": -309.76,
+        "anchor_dispersion_cv": 0.925,
+        "reverse_dcf": {"status": "converged"},
+        "cross_validation": {"regime": "EXTREME_EXPECTATIONS_DIVERGENCE", "anchor_dispersion_cv": 0.925},
+    }
+    ff_legacy = synthesize_football_field(
+        valuation_report=val_legacy_cv, forensic_report=None, spot=spot, consensus=cons,
+        peer_comps=pc, capital_efficiency=ce, sotp=None,
+        l1_val_cache_hit=True, l1_val_fetched_at="2026-12-28T00:00:00Z",
+        l2_consensus_cache_hit=True, l2_peers_cache_hit=True, l2_spot_cache_hit=True, lang="en",
+    )
+    assert [t.code for t in ff_legacy.regime_triggers] == ["ANCHOR_DISPERSION_HIGH"]
+    assert ff_legacy.anchor_dispersion_cv == 0.925
+    assert "CV 0.93" in (ff_legacy.regime_reason or "")

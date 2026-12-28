@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+import httpx
 
 from backend.clients.apify_client import ApifyAuthInfo
 from backend.config import Settings
@@ -252,3 +253,72 @@ def test_full_api_workflow_and_zero_apify_spot_refresh(tmp_path: Path) -> None:
     assert aud["cache_entries"]["valuation_active"]["present"] is True
     assert len(aud["cache_entries"]["all_l1_variants"]) >= 2
     assert len(aud["audit_runs"]) >= 2
+
+
+def test_prompt_generate_llm_missing_key_and_success(tmp_path: Path) -> None:
+    # 1. Without OPENAI_API_KEY, endpoint cleanly rejects with 400
+    settings_no_key = Settings(db_path=tmp_path / "no_key.db", openai_api_key="")
+    app_no_key = create_app(
+        settings=settings_no_key,
+        db=WorkbenchDB(settings_no_key.db_path),
+        apify_client=FakeApifyClient(),
+        market_client=FakeMarketClient(),
+    )
+    c_no_key = TestClient(app_no_key)
+    r_err = c_no_key.post("/api/stock/AAPL/prompt/generate-llm", json={"template": "decision"})
+    assert r_err.status_code == 400
+
+    # 2. With OPENAI_API_KEY + mocked OpenAI-compatible transport, generates & archives note
+    settings_ok = Settings(
+        db_path=tmp_path / "with_key.db",
+        openai_api_key="sk-test-local",
+        openai_base_url="https://api.example.test/v1",
+        openai_model="gpt-test-mini",
+    )
+    app_ok = create_app(
+        settings=settings_ok,
+        db=WorkbenchDB(settings_ok.db_path),
+        apify_client=FakeApifyClient(),
+        market_client=FakeMarketClient(),
+    )
+
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/chat/completions")
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": "## 一、生意质地与排雷结论\nAAPL 护城河稳固，F-Score 9/9。",
+                        }
+                    }
+                ]
+            },
+        )
+
+    app_ok.state.earnings_service._llm_transport = httpx.MockTransport(_mock_handler)
+    c_ok = TestClient(app_ok)
+    r_gen = c_ok.post(
+        "/api/stock/AAPL/prompt/generate-llm",
+        json={"template": "bear_skeptic", "title": "AAPL Red Team Test", "custom_focus": "Check SBC"},
+    )
+    assert r_gen.status_code == 200
+    payload = r_gen.json()
+    assert payload["model_used"] == "gpt-test-mini"
+    assert payload["note"]["title"] == "AAPL Red Team Test"
+    assert payload["note"]["template_type"] == "bear_skeptic"
+    assert "护城河稳固" in payload["note"]["ai_response_md"]
+    assert "AAPL" in payload["prompt_markdown"]
+
+    notes = c_ok.get("/api/stock/AAPL/notes").json()
+    assert len(notes) == 1
+    assert notes[0]["title"] == "AAPL Red Team Test"
+    assert notes[0]["prompt_snapshot"] == payload["prompt_markdown"]
+
+    # 3. Empty LLM response cleanly surfaces 400
+    app_ok.state.earnings_service._llm_transport = httpx.MockTransport(
+        lambda _req: httpx.Response(200, json={"choices": [{"message": {"content": "   "}}]})
+    )
+    r_empty = c_ok.post("/api/stock/AAPL/prompt/generate-llm", json={"template": "decision"})
+    assert r_empty.status_code == 400

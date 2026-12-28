@@ -1045,7 +1045,8 @@
             <td>默认：<strong>总 CapEx</strong><br />（保守）</td>
             <td>
               • <strong>总 CapEx</strong>：把当年买机器、建新数据中心、扩产花的钱全扣掉，扩产高峰期自由现金流会显得很薄。<br />
-              • <strong>维持 CapEx</strong>：用 <code>min(总 CapEx, 折旧摊销)</code> 近似“只维持现有生意不扩产”所需的花费，估值会更接近稳态。
+              • <strong>维持 CapEx</strong>：用 <code>min(总 CapEx, 折旧摊销)</code> 近似“只维持现有生意不扩产”所需的花费，估值会更接近稳态。<br />
+              • 顶部「真实股东回报」卡片副标题会同步切换标签与数值（<code>真实 / 标准 / 维持 FCF Yield (扣SBC)</code>），Tab 2 明细表继续并列展示全部口径。
             </td>
             <td>
               常规稳健公司保持<strong>总 CapEx</strong>；遇到微软、亚马逊这类正在猛砸 AI 基建的公司，切到<strong>维持 CapEx</strong>对照看，判断当前现金流少究竟是“生意变差”还是“正在砸钱扩产”。
@@ -1515,6 +1516,13 @@
         </tbody>
       </table>
     </div>
+    <div class="callout quick" style="margin-top:14px;">
+      <strong>看到「缺失/待补锚：周期拐点前瞻盈利验证（请提高锚 6 Forward 权重）」怎么实操？</strong><br />
+      <em>提示：网页上没有“权重滑块”——这句话是指<strong>你做判断时的关注权重</strong>，而不是要改某个按钮。</em><br />
+      1) <strong>Tab 2 → 锚 6 前瞻一致预期与情绪修正卡片</strong>：看未来 <code>+1Y</code> 预期增速，以及近 <strong>30 天 / 90 天 EPS 是上修还是下修</strong>（连续下修需警惕周期拐点）。<br />
+      2) <strong>Tab 5 → 上下游与竞品生态雷达</strong>：盯大客户（如云巨头）有没有上调或削减资本开支，以及台链月度营收同比/环比有没有放缓。<br />
+      3) <strong>Tab 4 → 财报对比卡片</strong>：重点看管理层对<strong>下一季度营收和毛利率的指引</strong>是否转弱。
+    </div>
   </section>
 
   <!-- Chapter 7 -->
@@ -1572,6 +1580,7 @@ const CASES = {
   AAPL: {
     ticker: "AAPL", name: "Apple Inc.", zhType: "成熟稳健单主业",
     period: "2026-09-26", filing: "2026-12-23", spot: 345.67, spotDate: "2026-12-26",
+    range52w: { low: 243.42, high: 360.83 },
     rawQ: 91.62, finalQ: 85.62, grade: "A", fScore: 9, mScore: -2.516, mRisk: "低风险", zScore: 3.202, zZone: "安全区",
     regimeZh: "预期与多锚极度分歧", median: 186.19, vsMed: -46.1, rangeLow: 5.87, rangeHigh: 425.0,
     verdictLevel: "sufficient", verdictTitle: "七锚体系高度适用（可形成闭环决策）",
@@ -1606,6 +1615,7 @@ const CASES = {
   NVDA: {
     ticker: "NVDA", name: "NVIDIA CORP", zhType: "强周期 / 资本开支浪潮",
     period: "2026-10-25", filing: "2026-12-16", spot: 141.83, spotDate: "2026-12-26",
+    range52w: { low: 118.25, high: 243.37 },
     rawQ: 95.07, finalQ: 75.07, grade: "B", fScore: 4, mScore: -1.152, mRisk: "高风险", zScore: 12.171, zZone: "安全区",
     regimeZh: "预期与多锚极度分歧", median: 156.71, vsMed: 10.5, rangeLow: 4.82, rangeHigh: 606.28,
     verdictLevel: "needs_supplement", verdictTitle: "需重点结合前瞻预期与周期位置判断",
@@ -1642,6 +1652,7 @@ const CASES = {
   MSFT: {
     ticker: "MSFT", name: "MICROSOFT CORP", zhType: "多业务复合巨头",
     period: "2026-09-30", filing: "2026-12-15", spot: 466.63, spotDate: "2026-12-26",
+    range52w: { low: 349.20, high: 559.15 },
     rawQ: 88.25, finalQ: 82.25, grade: "A", fScore: 6, mScore: -2.645, mRisk: "低风险", zScore: 4.778, zZone: "安全区",
     regimeZh: "预期与多锚极度分歧", median: 315.32, vsMed: -32.4, rangeLow: 44.74, rangeHigh: 870.0,
     verdictLevel: "needs_supplement", verdictTitle: "建议补齐 SOTP 分部估值锚",
@@ -1676,6 +1687,7 @@ const CASES = {
   AVGO: {
     ticker: "AVGO", name: "Broadcom Inc.", zhType: "强周期 / 资本开支浪潮",
     period: "2026-11-01", filing: "2026-12-23", spot: 398.38, spotDate: "2026-12-26",
+    range52w: { low: 278.00, high: 495.00 },
     rawQ: 82.59, finalQ: 60.59, grade: "C", fScore: 8, mScore: -1.234, mRisk: "高风险", zScore: 5.097, zZone: "安全区",
     regimeZh: "已计入成长溢价", median: 306.30, vsMed: -23.1, rangeLow: 64.29, rangeHigh: 690.0,
     verdictLevel: "needs_supplement", verdictTitle: "需重点结合前瞻预期与周期位置判断",
@@ -1786,12 +1798,15 @@ let currentTicker = "AAPL";
 
 function renderFootballFieldSvg(c) {
   const W = 960, rowH = 44, topPad = 40, botPad = 36;
-  const H = topPad + c.bands.length * rowH + botPad;
+  const has52 = !!(c.range52w && c.range52w.high > c.range52w.low);
+  const totalRows = c.bands.length + 1; // +1 for 52W reference row
+  const H = topPad + totalRows * rowH + 10 + botPad;
   const leftLabelW = 306, rightInfoW = 192;
   const plotX = leftLabelW, plotW = W - leftLabelW - rightInfoW;
 
   const allVals = [c.spot];
   c.bands.forEach(b => { allVals.push(b.low, b.mid, b.high); });
+  if (has52) allVals.push(c.range52w.low, c.range52w.high);
   const maxV = Math.max(...allVals) * 1.06;
   const xOf = (v) => plotX + (Math.max(0, v) / maxV) * plotW;
 
@@ -1829,6 +1844,33 @@ function renderFootballFieldSvg(c) {
       <text x="${W - rightInfoW + 14}" y="${cy + 13}" font-size="10.5" fill="var(--muted)">区间 $${b.low.toFixed(0)} – $${b.high.toFixed(0)}</text>
     `;
   });
+
+  // 52-Week Trading Range dashed reference bar (excluded from anchor median)
+  const sepY = topPad + c.bands.length * rowH + 4;
+  const cy52 = sepY + 6 + rowH / 2;
+  rows += `<line x1="10" y1="${sepY}" x2="${W - 10}" y2="${sepY}" stroke="var(--border)" stroke-width="1" stroke-dasharray="4,3"/>`;
+  if (has52) {
+    const lx = xOf(c.range52w.low), hx = xOf(c.range52w.high);
+    const posPct = Math.round(((c.spot - c.range52w.low) / (c.range52w.high - c.range52w.low)) * 100);
+    const bw = Math.max(hx - lx, 6);
+    rows += `
+      <rect x="4" y="${cy52 - 18}" width="${W - 8}" height="36" rx="6" fill="var(--surface-2)" opacity="0.35"/>
+      <text x="12" y="${cy52 - 2}" font-size="12.5" font-weight="700" fill="var(--muted)">参考 · 52 周交易区间</text>
+      <text x="12" y="${cy52 + 13}" font-size="10.8" fill="var(--muted)">[仅参考·未计入中枢] 现价处于过去一年 ${posPct}% 分位</text>
+      <rect x="${lx.toFixed(1)}" y="${cy52 - 7}" width="${bw.toFixed(1)}" height="14" rx="4" fill="var(--muted)" opacity="0.16" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4,3"/>
+      <circle cx="${xOf(c.spot).toFixed(1)}" cy="${cy52}" r="4.5" fill="var(--red)" stroke="var(--surface)" stroke-width="1.5"/>
+      <text x="${W - rightInfoW + 14}" y="${cy52 - 2}" font-size="12" font-weight="700" fill="var(--muted)">位置 ${posPct}%</text>
+      <text x="${W - rightInfoW + 14}" y="${cy52 + 13}" font-size="10.5" fill="var(--muted)">区间 $${c.range52w.low.toFixed(0)} – $${c.range52w.high.toFixed(0)}</text>
+    `;
+  } else {
+    rows += `
+      <rect x="4" y="${cy52 - 18}" width="${W - 8}" height="36" rx="6" fill="var(--surface-2)" opacity="0.28"/>
+      <text x="12" y="${cy52 - 2}" font-size="12.5" font-weight="700" fill="var(--muted)">参考 · 52 周交易区间</text>
+      <text x="12" y="${cy52 + 13}" font-size="10.8" fill="var(--muted)">[仅参考·未计入中枢] 当前快照未含 52 周高低点</text>
+      <rect x="${plotX + 8}" y="${cy52 - 7}" width="${plotW - 16}" height="14" rx="4" fill="none" stroke="var(--border)" stroke-width="1.2" stroke-dasharray="4,3"/>
+      <text x="${W - rightInfoW + 14}" y="${cy52 + 4}" font-size="10.8" fill="var(--muted)">刷新行情后自动显示</text>
+    `;
+  }
 
   const spotX = xOf(c.spot);
   const spotLine = `
@@ -2054,6 +2096,7 @@ const GLOSSARY = [
   ["Reverse DCF", "锚 1", "反向现金流折现：不猜股价，用今天股价反推市场正在赌未来 5 年多高的自由现金流增速。"],
   ["EPV", "锚 3", "盈利能力价值：假设未来完全零增长时，仅靠现有盈利能力兜底值多少钱。"],
   ["ROIC − WACC", "锚 7", "投入资本回报率减去资本成本。价差为正，说明公司新增投资在帮股东创造超额价值。"],
+  ["52 周交易区间", "足球场图参考条", "图底部的浅灰虚框条，展示当前股价在过去一年高低点里的位置；仅作市场价格参考，不计入七锚中枢。"],
   ["SOTP", "补充模型", "分部加总估值：在 Tab 2 手工拆分多业务巨头各分部倍数加总，扣除净债务后叠加到足球场图。"],
   ["Piotroski F-Score", "排雷指标", "9 项健康信号灯（盈利、杠杆、流动性与经营效率），越高说明基本面边际改善越多。"],
   ["Beneish M-Score", "排雷指标", "盈余操纵预警指标，大于 −1.78 需重点核查；高成长与大并购公司易偏高，需结合现金流复核。"],

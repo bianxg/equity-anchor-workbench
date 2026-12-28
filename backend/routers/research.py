@@ -11,14 +11,16 @@ from backend.models import (
     AINoteRecord,
     PeersUpdateRequest,
     PromptBuildRequest,
+    PromptLLMGenerateRequest,
     SOTPModelPayload,
     StockWorkbenchResponse,
     ValuationRequestOptions,
     WatchlistAddRequest,
+    utc_now_iso,
 )
 from backend.proxy_env import proxy_in_use
 from backend.services.demo_fixtures import list_demo_tickers, load_demo_fixture
-from backend.services.prompt_builder import build_research_prompt
+from backend.services.prompt_builder import build_research_prompt, generate_research_note_via_local_llm
 from backend.services.workbench_service import RefreshMode, WorkbenchService
 from backend.storage.db import make_params_hash
 
@@ -189,6 +191,87 @@ async def generate_prompt(
         ecosystem_items=eco_items,
         lang=lang,
     )
+
+
+@router.post("/stock/{ticker}/prompt/generate-llm")
+async def generate_prompt_via_llm(
+    ticker: str,
+    req: PromptLLMGenerateRequest,
+    request: Request,
+    sbc_treatment: Literal["deduct_from_fcf", "ignore"] = Query(default="deduct_from_fcf"),
+    capex_basis: Literal["total_capex", "maintenance_proxy"] = Query(default="total_capex"),
+    terminal_method: Literal["gordon_growth", "exit_multiple"] = Query(default="gordon_growth"),
+    global_wacc: float | None = Query(default=None, ge=0.04, le=0.25),
+    target_fcf_yield_mid: float | None = Query(default=None, ge=0.015, le=0.20),
+    demo: bool = Query(default=False),
+    lang: Literal["zh", "en"] = Query(default="zh"),
+    service: WorkbenchService = Depends(get_service),
+) -> dict[str, Any]:
+    if not (service.settings.openai_api_key and service.settings.openai_api_key.strip()):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "OPENAI_API_KEY is not configured. Set it in .env or copy the prompt manually."
+                if lang == "en"
+                else "未检测到 OPENAI_API_KEY，请配置环境变量或使用手工复制 Prompt 模式。"
+            ),
+        )
+    opts = ValuationRequestOptions(
+        sbc_treatment=sbc_treatment,
+        capex_basis=capex_basis,
+        terminal_method=terminal_method,
+        global_wacc=global_wacc,
+        target_fcf_yield_mid=target_fcf_yield_mid,
+    )
+    sym = ticker.strip().upper()
+    data = await service.get_stock_workbench(
+        sym,
+        refresh_mode="auto",
+        options=opts,
+        use_demo=True if demo else None,
+        lang=lang,
+    )
+    cards = service.db.list_earnings_cards(sym, limit=1)
+    latest_card = cards[0] if cards else None
+    eco_items = service.db.list_ecosystem_items(sym, limit=15)
+    prompt_bundle = build_research_prompt(
+        data,
+        req,
+        latest_earnings_card=latest_card,
+        ecosystem_items=eco_items,
+        lang=lang,
+    )
+    prompt_md = prompt_bundle["prompt_markdown"]
+    earnings_svc = getattr(request.app.state, "earnings_service", None)
+    transport = getattr(earnings_svc, "_llm_transport", None) if earnings_svc is not None else None
+    try:
+        content, model_used = await generate_research_note_via_local_llm(
+            service.settings,
+            prompt_md,
+            lang=lang,
+            transport=transport,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"LLM 调用异常：{exc}") from exc
+
+    auto_title = f"{sym} · {prompt_bundle['title']} ({utc_now_iso()[:10]} · {model_used})"
+    note_title = req.title.strip() or auto_title
+    note = service.db.add_ai_note(
+        sym,
+        template_type=req.template,
+        title=note_title,
+        prompt_snapshot=prompt_md,
+        ai_response_md=content,
+    )
+    return {
+        "note": note.model_dump(),
+        "prompt_markdown": prompt_md,
+        "char_count": prompt_bundle["char_count"],
+        "approx_tokens": prompt_bundle["approx_tokens"],
+        "model_used": model_used,
+    }
 
 
 @router.get("/stock/{ticker}/notes", response_model=list[AINoteRecord])

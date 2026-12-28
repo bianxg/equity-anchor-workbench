@@ -25,6 +25,7 @@ from backend.models import (
     PeerGrowthFit,
     PeerSnapshot,
     Provenance,
+    RegimeTriggerItem,
     SOTPModelPayload,
     SpotQuote,
     UnifiedAnchorBand,
@@ -1192,6 +1193,98 @@ def synthesize_football_field(
                 )
 
     cv = val.get("cross_validation") or {}
+    regime = str(val.get("valuation_regime") or cv.get("regime") or "INCOMPLETE_ANCHORS")
+    disp_cv = _first_not_none(_f(val.get("anchor_dispersion_cv")), _f(cv.get("anchor_dispersion_cv")))
+
+    # Consume structured `regime_triggers` from sec-reverse-dcf-valuation (Build 1.1.3+),
+    # with deterministic fallback for older cached payloads & demo snapshots.
+    triggers: list[RegimeTriggerItem] = []
+    raw_triggers = cv.get("regime_triggers")
+    if isinstance(raw_triggers, list) and raw_triggers:
+        for item in raw_triggers:
+            if isinstance(item, dict) and item.get("code"):
+                triggers.append(
+                    RegimeTriggerItem(
+                        code=str(item["code"]),
+                        metric=str(item["metric"]) if item.get("metric") is not None else None,
+                        actual=item.get("actual"),
+                        threshold=item.get("threshold"),
+                        message=str(item.get("message") or ""),
+                    )
+                )
+    elif regime == "EXTREME_EXPECTATIONS_DIVERGENCE":
+        if st_raw == "censored_above_max":
+            triggers.append(
+                RegimeTriggerItem(
+                    code="REVERSE_SOLVER_CENSORED_ABOVE_MAX",
+                    metric="solver_status",
+                    actual="censored_above_max",
+                    threshold="search_upper_bound",
+                    message="Reverse solver hit upper search boundary (censored_above_max).",
+                )
+            )
+        elif st_raw == "censored_below_min":
+            triggers.append(
+                RegimeTriggerItem(
+                    code="REVERSE_SOLVER_CENSORED_BELOW_MIN",
+                    metric="solver_status",
+                    actual="censored_below_min",
+                    threshold="search_lower_bound",
+                    message="Reverse solver hit lower search boundary (censored_below_min).",
+                )
+            )
+        if exp_gap is not None and exp_gap >= 12.0:
+            triggers.append(
+                RegimeTriggerItem(
+                    code="EXPECTATIONS_GAP_HIGH",
+                    metric="expectations_gap_pp",
+                    actual=round(exp_gap, 2),
+                    threshold=12.0,
+                    message=f"Implied expectations exceed history by {exp_gap:+.1f}pp (>= +12.0pp).",
+                )
+            )
+        if disp_cv is not None and disp_cv >= 0.65:
+            triggers.append(
+                RegimeTriggerItem(
+                    code="ANCHOR_DISPERSION_HIGH",
+                    metric="anchor_dispersion_cv",
+                    actual=round(disp_cv, 3),
+                    threshold=0.65,
+                    message=f"Independent anchors diverge sharply (CV = {disp_cv:.3f} >= 0.65).",
+                )
+            )
+
+    regime_reason = cv.get("regime_reason")
+    if triggers and (not raw_triggers or not en):
+        localized_parts: list[str] = []
+        for t in triggers:
+            if t.code == "REVERSE_SOLVER_CENSORED_ABOVE_MAX":
+                localized_parts.append(
+                    "Reverse solver hit upper bound (censored_above_max)" if en else "反向求解触及上限边界 (超出上限截断)"
+                )
+            elif t.code == "REVERSE_SOLVER_CENSORED_BELOW_MIN":
+                localized_parts.append(
+                    "Reverse solver hit lower bound (censored_below_min)" if en else "反向求解触及下限边界 (低于下限截断)"
+                )
+            elif t.code == "EXPECTATIONS_GAP_HIGH":
+                act = _f(t.actual)
+                thr = _f(t.threshold) or 12.0
+                act_s = f"{act:+.1f}pp" if act is not None else str(t.actual)
+                localized_parts.append(
+                    f"Expectations gap {act_s} >= +{thr:.0f}pp" if en else f"预期差 {act_s}（≥ +{thr:.0f}pp）"
+                )
+            elif t.code == "ANCHOR_DISPERSION_HIGH":
+                act = _f(t.actual)
+                thr = _f(t.threshold) or 0.65
+                act_s = f"{act:.2f}" if act is not None else str(t.actual)
+                localized_parts.append(
+                    f"Anchor dispersion CV {act_s} >= {thr:.2f}" if en else f"三锚离散度 CV {act_s}（≥ {thr:.2f}）"
+                )
+            elif t.message:
+                localized_parts.append(t.message)
+        if localized_parts:
+            regime_reason = (" · " if not en else "; ").join(localized_parts)
+
     return FootballFieldSummary(
         current_price=_r2(spot_price),
         price_as_of=price_as_of,
@@ -1205,6 +1298,8 @@ def synthesize_football_field(
         fifty_two_week_low=_r2(consensus.fifty_two_week_low),
         fifty_two_week_high=_r2(consensus.fifty_two_week_high),
         max_divergence_note=div_note,
-        valuation_regime=str(val.get("valuation_regime") or cv.get("regime") or "INCOMPLETE_ANCHORS"),
-        regime_reason=cv.get("regime_reason"),
+        valuation_regime=regime,
+        regime_reason=regime_reason,
+        regime_triggers=triggers,
+        anchor_dispersion_cv=round(disp_cv, 3) if disp_cv is not None else None,
     )

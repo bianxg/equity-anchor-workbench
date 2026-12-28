@@ -9,7 +9,7 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.clients.apify_client import ApifyActorClient
@@ -89,9 +89,16 @@ def create_app(
         app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
     @app.get("/", include_in_schema=False)
-    async def serve_index() -> FileResponse:
+    async def serve_index() -> HTMLResponse:
         index_path = Path(FRONTEND_DIR) / "index.html"
-        return FileResponse(str(index_path))
+        html = index_path.read_text(encoding="utf-8")
+        # Append file mtime query params so normal browser reload never mixes new HTML with cached JS/CSS
+        for asset in ("styles.css", "i18n.js", "app.js"):
+            asset_path = Path(FRONTEND_DIR) / asset
+            if asset_path.exists():
+                ver = int(asset_path.stat().st_mtime)
+                html = html.replace(f"/static/{asset}", f"/static/{asset}?v={ver}")
+        return HTMLResponse(content=html, headers={"Cache-Control": "no-cache"})
 
     @app.get("/guide", include_in_schema=False)
     async def serve_guide() -> FileResponse:

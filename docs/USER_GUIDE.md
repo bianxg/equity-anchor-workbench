@@ -55,13 +55,13 @@ A single valuation method always has blind spots. The Football Field plots up to
 ### Reading the Right-Hand Applicability Matrix
 The **Applicability Advisor** grades each anchor as **Primary**, **Secondary**, **Caution**, or **N/A** and raises explicit alerts for:
 - **Multi-segment giants** (prompts you to add an SOTP breakdown),
-- **Cyclical / CapEx-wave peaks** (warns that trailing FCF may overstate mid-cycle value),
+- **Cyclical / CapEx-wave peaks** (warns that trailing FCF may overstate mid-cycle value — when it says *"give higher weight to Anchor 6 Forward"*, that refers to your judgment weight, not a UI slider: check **Tab 2 Anchor 6** 30D/90D EPS revisions, **Tab 5 Ecosystem** customer CapEx / supply-chain monthly revenue, and **Tab 4** next-quarter guidance),
 - **Sector-wide bubble risk** (when Peer Comps look "cheap" even though Intrinsic DCF & Historical anchors are far below spot),
 - **Structural valuation gaps** (e.g., clinical biotech needing rNPV or miners needing reserve NAV).
 
 ### Tuning Valuation Controls
 - **SBC Treatment:** Defaults to *Deduct SBC (True Owner Earnings)*—treating stock-based compensation as a real economic expense. Switch to *Ignore SBC* to compare against Wall Street standard FCF.
-- **CapEx Basis:** Switch between *Total CapEx (conservative)* and *Maintenance CapEx `min(CapEx, D&A)`* for heavy-CapEx AI/cloud builders.
+- **CapEx Basis:** Switch between *Total CapEx (conservative)* and *Maintenance CapEx `min(CapEx, D&A)`* for heavy-CapEx AI/cloud builders. The top **Net Shareholder Yield** KPI subtitle automatically switches to match the selected basis (`True FCF Yield`, `Std FCF Yield`, or `Maint FCF Yield (ex-SBC)`), while Tab 2 continues to show all bases side by side.
 - **Global WACC / Terminal Method / Anchor 7 Target Yield:** Override defaults at any time; L1 cache isolates custom parameter combinations by `params_hash` so default cache stays clean.
 
 ### Interpreting the `EXTREME_EXPECTATIONS_DIVERGENCE` Badge (5-Year Empirical Reference)

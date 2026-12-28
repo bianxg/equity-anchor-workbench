@@ -317,16 +317,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* Panels & Layouts */
-.hero-grid {
-  display: grid;
-  grid-template-columns: 1.48fr 1fr;
-  gap: 18px;
+.hero-panel {
   margin-bottom: 18px;
-  align-items: stretch;
-}
-
-@media (max-width: 1120px) {
-  .hero-grid { grid-template-columns: 1fr; }
 }
 
 .panel {
@@ -361,6 +353,35 @@ input:focus, select:focus, textarea:focus {
 .chart-box {
   width: 100%;
   height: 480px;
+}
+
+/* Integrated Football Field Diagnostics */
+.ff-diag-bar {
+  background: var(--bg-subcard);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+
+.ff-diag-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ff-diag-summary {
+  font-size: 13.5px;
+  line-height: 1.5;
+  flex: 1 1 360px;
+}
+
+.ff-diag-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .chart-mini {
@@ -482,30 +503,6 @@ tbody tr:hover { background: rgba(14, 165, 233, 0.08); }
   padding: 8px 6px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-}
-
-/* Applicability List — Full visibility, no scrolling */
-.app-matrix-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.app-item {
-  padding: 8px 11px;
-  border-radius: 9px;
-  background: var(--bg-subcard);
-  border: 1px solid var(--border);
-  font-size: 13.5px;
-  line-height: 1.45;
-}
-.app-item-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  margin-bottom: 2px;
 }
 
 /* Prompt & Notes */
