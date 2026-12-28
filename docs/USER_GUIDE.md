@@ -19,34 +19,21 @@ This guide explains **how to read each module** of Equity Anchor Workbench in a 
 
 ---
 
-## 2. Tab 1 — White-Box Quality & Forensic Accounting (Read This First)
+## 2. Tab 1 — 7-Anchor Football Field, Breakdown & SOTP (Default)
 
-Never jump straight to valuation on a company with broken earnings quality.
+A single valuation method always has blind spots. The full-width Football Field plots **all 7 valuation anchors** (plus optional **SOTP**) on a single per-share price axis alongside the vertical **Spot Price** line, with applicability badges and core metrics directly beneath each Y-axis label. Click any bar or Y-axis label to open the audit drawer.
 
-- **Transparent Score Bridge:** `5-Dimension Weighted Base → Forensic Deductions / Caps → Final Quality Score (0–100, Grade A–F)`.
-  - Five dimensions: *Profitability & Moat*, *Cash Generation*, *Financial Safety*, *Shareholder Friendliness*, and *Growth Quality*.
-- **Forensic Signals:**
-  - **Piotroski F-Score (0–9):** 9 binary accounting strength checks (profitability, leverage/liquidity, operating efficiency). `7–9` is strong; `0–3` warrants caution.
-  - **Beneish M-Score:** Earnings manipulation screen (`> -1.78` triggers a warning; always cross-check high-growth firms against FCF conversion).
-  - **Altman Z''-Score:** Book-equity distress indicator (`< 1.23` distress zone; automatically marked N/A for banks/insurers).
-  - **3-Tier Restatement Classification:** Distinguishes routine comparative reclassifications (*Little r*), amended filings (`10-K/A`, `10-Q/A`), and severe non-reliance filings (*Big R*, Form 8-K Item 4.02, which triggers a hard quality cap).
-- **Red Flags & Cross-Sectional Percentiles:** Every triggered red flag explains the exact ratio breach, and SEC `xbrl/frames` benchmarks show where ROIC, margins, and FCF margin sit across the market.
-
----
-
-## 3. Tab 2 — 7-Anchor Football Field & Applicability Advisor
-
-A single valuation method always has blind spots. The Football Field plots up to **7 valuation anchors** (plus optional **SOTP**) on a single per-share price axis alongside the vertical **Spot Price** line:
+> **Live KPI `P/E` Re-Anchoring:** The top **Spot Price** KPI card displays `TTM P/E · Fwd P/E` (re-anchored locally at zero cost on **⚡ Spot Only**), and **Anchor 6** shows both `TTM EPS / TTM P/E` and `Forward EPS / Forward P/E`.
 
 | Anchor | What It Measures | Best Used For | Key Blind Spot |
 | :--- | :--- | :--- | :--- |
-| **1. Market-Implied Expectations** | Reverse DCF / Implied ROE / Implied FFO CAGR priced in today | Checking whether market optimism is realistic vs. history | Sensitive to starting base FCF in cyclical peaks/troughs |
+| **1. Market-Implied Expectations** | Reverse DCF / Implied ROE / Implied FFO CAGR priced in today (compared against **historical 3Y FCF CAGR**) | Checking whether market optimism is realistic vs. history | Sensitive to starting base FCF in cyclical peaks/troughs (always check 5Y CAGR too) |
 | **2. Intrinsic Model** | SBC-deducted True Owner Earnings DCF (or RI for banks, FFO DCF for REITs; financials show `Justified P/B vs Actual P/B`) | Mature compounders with steady cash conversion | Sensitive to WACC & terminal assumptions (always inspect the dual 5×5 heatmaps) |
-| **3. Zero-Growth & Asset Floor** | Greenwald EPV / BVPS / TBVPS / NCAV | Downside protection & value floor | Ignores high-ROIC reinvestment runway |
+| **3. Zero-Growth & Asset Floor** | Greenwald EPV (`NOPAT ÷ WACC − Net Debt`) / BVPS / TBVPS / NCAV | Downside protection & strict 0%-growth floor | Ignores high-ROIC reinvestment runway |
 | **4. 5Y Historical Range** | Zero-lookahead P25 / Median / P75 multiples aligned to filing dates | Mean-reverting businesses | Misleading after structural regime shifts |
 | **5. Peer Comps** | Sector-routed multiples (`Forward P/E`, `EV/EBITDA`, `EV/Sales`, `P/B`) + **Forward P/E vs. Revenue Growth OLS scatter** | Relative valuation sanity check (editable peer list; points below the fit line are cheaper relative to growth) | Blind to sector-wide bubbles (when every peer is expensive) |
-| **6. Forward Consensus** | Analyst target range, true `+1Y` consensus growth, & **Revisions / Positioning** card (30D/90D EPS revisions, 4-month rating trend, short interest, 6M insider net) | Gauging near-term sell-side expectations & momentum | Consensus tends to lag inflection points |
-| **7. Capital Efficiency & Yield** | `ROIC − WACC` spread & net shareholder yield (`Div + Buyback − SBC`) | Checking true cash return to owners | Understates early-stage reinvestors |
+| **6. Forward Consensus** | Analyst target range (`≈ Fwd EPS × implied target P/E`), true `+1Y` consensus growth, & **Revisions / Positioning** card (30D/90D EPS revisions, 4-month rating trend, short interest, 6M insider net; zero new API keys via `yfinance`) | Gauging near-term sell-side expectations & momentum | Consensus tends to lag inflection points |
+| **7. Capital Efficiency & Yield** | `ROIC − WACC` spread, net shareholder yield (`Div + Buyback − SBC`), & cash-yield band (`ex-SBC FCF ÷ (Rf+2%)`, implicitly allowing modest mature growth vs. Anchor 3's strict 0%) | Checking true cash return to owners | Shows **N/A** when ex-SBC FCF ≤ 0 (e.g., heavy AI CapEx cycles — check *Maint-CapEx FCF Yield* instead) |
 | **SOTP (Optional)** | User-built sum-of-the-parts minus net debt | Multi-segment conglomerates (`AMZN`, `GOOGL`, `META`, `TSLA`, etc.) | Requires manual segment assumptions |
 | **52-Week Range (Ref Bar)** | Dashed gray reference bar at the bottom of the Football Field | Checking where spot sits in its trailing 1Y trading range | **Market price reference only**—strictly excluded from anchor median calculations |
 
@@ -55,17 +42,17 @@ A single valuation method always has blind spots. The Football Field plots up to
 ### Reading the Right-Hand Applicability Matrix
 The **Applicability Advisor** grades each anchor as **Primary**, **Secondary**, **Caution**, or **N/A** and raises explicit alerts for:
 - **Multi-segment giants** (prompts you to add an SOTP breakdown),
-- **Cyclical / CapEx-wave peaks** (warns that trailing FCF may overstate mid-cycle value — when it says *"give higher weight to Anchor 6 Forward"*, that refers to your judgment weight, not a UI slider: check **Tab 2 Anchor 6** 30D/90D EPS revisions, **Tab 5 Ecosystem** customer CapEx / supply-chain monthly revenue, and **Tab 4** next-quarter guidance),
+- **Cyclical / CapEx-wave peaks** (warns that trailing FCF may overstate mid-cycle value — when it says *"give higher weight to Anchor 6 Forward"*, that refers to your judgment weight, not a UI slider: check **Tab 1 Anchor 6** 30D/90D EPS revisions, **Tab 5 Ecosystem** customer CapEx / supply-chain monthly revenue, and **Tab 4** next-quarter guidance),
 - **Sector-wide bubble risk** (when Peer Comps look "cheap" even though Intrinsic DCF & Historical anchors are far below spot),
 - **Structural valuation gaps** (e.g., clinical biotech needing rNPV or miners needing reserve NAV).
 
 ### Tuning Valuation Controls
 - **SBC Treatment:** Defaults to *Deduct SBC (True Owner Earnings)*—treating stock-based compensation as a real economic expense. Switch to *Ignore SBC* to compare against Wall Street standard FCF.
-- **CapEx Basis:** Switch between *Total CapEx (conservative)* and *Maintenance CapEx `min(CapEx, D&A)`* for heavy-CapEx AI/cloud builders. The top **Net Shareholder Yield** KPI subtitle automatically switches to match the selected basis (`True FCF Yield`, `Std FCF Yield`, or `Maint FCF Yield (ex-SBC)`), while Tab 2 continues to show all bases side by side.
+- **CapEx Basis:** Switch between *Total CapEx (conservative)* and *Maintenance CapEx `min(CapEx, D&A)`* for heavy-CapEx AI/cloud builders. The top **Net Shareholder Yield** KPI subtitle automatically switches to match the selected basis (`True FCF Yield`, `Std FCF Yield`, or `Maint FCF Yield (ex-SBC)`), while Tab 1 continues to show all bases side by side.
 - **Global WACC / Terminal Method / Anchor 7 Target Yield:** Override defaults at any time; L1 cache isolates custom parameter combinations by `params_hash` so default cache stays clean.
 
 ### Interpreting the `EXTREME_EXPECTATIONS_DIVERGENCE` Badge (5-Year Empirical Reference)
-Do **not** treat the red `EXTREME_EXPECTATIONS_DIVERGENCE` badge as an automatic sell/underperform signal. The badge can be triggered by **three very different conditions** (evaluated after `PRICED_BELOW_FLOOR` takes precedence):
+Do **not** treat the red `EXTREME_EXPECTATIONS_DIVERGENCE` badge as an automatic sell/underperform signal. Hover the badge to inspect its **`regime_reason` attribution** — the badge can be triggered by **three very different conditions** (evaluated after `PRICED_BELOW_FLOOR` takes precedence):
 1. **Expectations Gap ≥ 12.0 pp** (market-implied 5Y FCF CAGR exceeds historical 3Y CAGR by ≥ 12 percentage points);
 2. **High Anchor Dispersion (`CV ≥ 0.65`)** (the three core anchors disagree sharply);
 3. **Solver Censored (`−30%` / `+60%`)** (reverse DCF hits its search bound, often due to temporarily depressed FCF).
@@ -82,6 +69,22 @@ A zero-lookahead 5-year point-in-time backtest (2020-12 to 2025-12, 28 valid S&P
 
 - **Practical takeaway:** Always inspect *which* condition triggered the badge. On mature software/cloud (`33.3%` win rate vs. `SPY`, median `−11.69%`), transports (`UNP`), or pre-tightening/peak-multiple markets (2021: `13.3%` win rate for Gap ≥ 12 pp; 2024: `40.4%`), **Gap ≥ 12 pp** is a meaningful caution flag. On cyclical/semiconductor leaders (`70.5%` win rate, e.g., `MU`, `NVDA`, `AMD`), **high `CV` or `+60%` solver censoring** often reflects a depressed FCF base before a rebound rather than overpricing.
 - **Caveats:** Reference only (not investment advice). The sample carries survivorship bias (current large-cap constituents), omits banks/insurers/REITs, excludes tickers missing standard XBRL operating-income/CapEx tags (`LLY`, `NKE`), and reflects a macro regime spanning zero-rate peaks, rate hikes, and the AI boom.
+
+---
+
+## 3. Tab 2 — White-Box Quality & Forensic Accounting
+
+Never jump straight to a buy decision on a company with broken earnings quality.
+
+- **Transparent Score Bridge:** `5-Dimension Weighted Base → Forensic Deductions / Caps → Final Quality Score (0–100, Grade A–F)`.
+  - Five dimensions: *Profitability & Moat*, *Cash Generation*, *Financial Safety*, *Shareholder Friendliness*, and *Growth Quality*.
+- **Forensic Signals:**
+  - **Piotroski F-Score (0–9):** 9 binary accounting strength checks (profitability, leverage/liquidity, operating efficiency). `7–9` is strong; `0–3` warrants caution.
+  - **Beneish M-Score:** Earnings manipulation screen (`> -1.78` triggers a warning; always cross-check high-growth firms against FCF conversion).
+  - **Accrual Ratio (`(NI − CFO) / Avg Assets = ROA − Cash ROA`):** Asset-light high-ROA firms can amplify this ratio above `10%` — always pair it with FCF conversion, and watch for correlated penalties (e.g., receivables divergence + accrual ratio + M-Score firing on the same hypergrowth cash lag).
+  - **Altman Z''-Score:** Book-equity distress indicator (`< 1.23` distress zone; automatically marked N/A for banks/insurers).
+  - **3-Tier Restatement Classification:** Distinguishes routine comparative reclassifications (*Little r*), amended filings (`10-K/A`, `10-Q/A`), and severe non-reliance filings (*Big R*, Form 8-K Item 4.02, which triggers a hard quality cap).
+- **Red Flags & Cross-Sectional Percentiles:** Every triggered red flag explains the exact ratio breach, and SEC `xbrl/frames` benchmarks show where ROIC, margins, and FCF margin sit across the market.
 
 ---
 
@@ -118,6 +121,6 @@ A zero-lookahead 5-year point-in-time backtest (2020-12 to 2025-12, 28 valid S&P
 ## 7. Tab 6 — Anti-Hallucination Prompt Workshop & Audit Drawer
 
 - Pick from 3 templates: **Deep Investment Decision**, **Short / Bear Red-Team**, and **Multi-Quarter Review**.
-- Select which verified deterministic sections to bundle (quality, 7 anchors, applicability warnings, quarterly table, latest earnings card, starred ecosystem items), then copy or download `.md`.
+- Select which verified deterministic sections to bundle (quality, 7 anchors, applicability warnings, quarterly table, latest earnings card, starred ecosystem items), then copy, download `.md`, or click **Generate via Local LLM** (optional, when configured).
 - Paste your external AI's analysis back into the **AI Notes Archive** to build a permanent per-ticker research log.
 - Click any anchor row or **🔍 Audit Trail** in the top bar to inspect exact provenance: data source, filing/as-of date, cache hit, formula, fallback chain, XBRL `tag_lineage`, and `qa_flags`.

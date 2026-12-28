@@ -734,6 +734,17 @@ class WorkbenchService:
             spot.source = (valuation_report.get("market_data") or {}).get("price_source") or "Apify Valuation Snapshot"
             spot.as_of = (valuation_report.get("market_data") or {}).get("price_as_of")
 
+        # Local zero-cost P/E re-anchoring when refreshing live spot price (or filling missing P/E from EPS)
+        if spot.price is not None and spot.price > 0:
+            if consensus.trailing_eps is not None and consensus.trailing_eps > 0 and (
+                refresh_mode == "spot" or consensus.trailing_pe is None
+            ):
+                consensus.trailing_pe = round(spot.price / consensus.trailing_eps, 2)
+            if consensus.forward_eps is not None and consensus.forward_eps > 0 and (
+                refresh_mode == "spot" or consensus.forward_pe is None
+            ):
+                consensus.forward_pe = round(spot.price / consensus.forward_eps, 2)
+
         val = valuation_report or {}
         fr = forensic_report or {}
         industry_group = str(val.get("industry_group") or "unknown")

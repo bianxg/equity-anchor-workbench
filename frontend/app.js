@@ -713,6 +713,7 @@ function renderKpis(d) {
   const fr = d.forensic_report || {};
   const val = d.valuation_report || {};
   const ce = d.capital_efficiency || {};
+  const cons = d.consensus || {};
 
   const chgCls = (d.spot.change_pct || 0) >= 0 ? "pos" : "neg";
   const medCls = (ff.vs_median_pct || 0) >= 0 ? "pos" : "neg";
@@ -724,12 +725,23 @@ function renderKpis(d) {
   const gap = val.expectations_gap_pp;
   const isRoe = d.valuation_method === "residual_income";
 
+  const spotSubParts = [];
+  if (d.spot.change_pct != null) {
+    spotSubParts.push(`<span class="${chgCls}">${fmtSignedPct(d.spot.change_pct, 2)}</span>`);
+  }
+  spotSubParts.push(`TTM P/E <strong>${fmtNum(cons.trailing_pe, 1, "", "x")}</strong>`);
+  if (cons.forward_pe != null) {
+    spotSubParts.push(`Fwd ${fmtNum(cons.forward_pe, 1, "", "x")}`);
+  }
+
   const cards = [
     {
       lbl: L("当前股价", "Spot Price"),
+      lblRight: ff.price_as_of || "",
+      lblTitle: `${ff.price_source || "N/A"} · ${ff.price_as_of || ""}`,
       val: fmtNum(ff.current_price, 2, "$"),
       cls: "",
-      sub: `${d.spot.change_pct != null ? `<span class="${chgCls}">${fmtSignedPct(d.spot.change_pct, 2)}</span> · ` : ""}${esc(ff.price_source || "N/A")} · ${esc(ff.price_as_of || "")}`,
+      sub: spotSubParts.join(" · "),
     },
     {
       lbl: L("白盒质地总分", "White-Box Quality Score"),
@@ -781,7 +793,7 @@ function renderKpis(d) {
   $("kpiGrid").innerHTML = cards
     .map(
       (c) =>
-        `<div class="kpi"><div class="lbl"><span>${c.lbl}</span></div><div class="val ${c.cls}">${c.val}</div><div class="sub">${c.sub}</div></div>`
+        `<div class="kpi"${c.lblTitle ? ` title="${esc(c.lblTitle)}"` : ""}><div class="lbl"><span>${c.lbl}</span>${c.lblRight ? `<span style="font-size:11.5px;font-weight:500;color:var(--dim);">${esc(c.lblRight)}</span>` : ""}</div><div class="val ${c.cls}">${c.val}</div><div class="sub">${c.sub}</div></div>`
     )
     .join("");
 }
@@ -1644,7 +1656,8 @@ function renderCapitalAndConsensus(d) {
   const fwdRevG = cons.revenue_growth_next_y_pct != null ? `${fmtSignedPct(cons.revenue_growth_next_y_pct, 1)} (+1Y)` : (cons.revenue_growth_est_pct != null ? `${fmtSignedPct(cons.revenue_growth_est_pct, 1)} (TTM)` : "N/A");
   const fwdEpsG = cons.eps_growth_next_y_pct != null ? `${fmtSignedPct(cons.eps_growth_next_y_pct, 1)} (+1Y)` : (cons.earnings_growth_est_pct != null ? `${fmtSignedPct(cons.earnings_growth_est_pct, 1)} (TTM)` : "N/A");
   const ckvs = [
-    ["Forward EPS / Forward P/E", `${fmtNum(cons.forward_eps, 2, "$")} / ${fmtNum(cons.forward_pe, 2, "", "x")}`],
+    [L("滚动 TTM EPS / TTM P/E", "Trailing TTM EPS / TTM P/E"), `${fmtNum(cons.trailing_eps, 2, "$")} / ${fmtNum(cons.trailing_pe, 2, "", "x")}`],
+    [L("前瞻 Forward EPS / Forward P/E", "Forward EPS / Forward P/E"), `${fmtNum(cons.forward_eps, 2, "$")} / ${fmtNum(cons.forward_pe, 2, "", "x")}`],
     [L("预期增速（营收 / EPS）", "Consensus Growth (Rev / EPS)"), `${fwdRevG} / ${fwdEpsG}`],
     [L("分析师目标价 Low / Med / High", "Analyst Target Low / Med / High"), `${fmtNum(cons.target_low, 2, "$")} / ${fmtNum(cons.target_median || cons.target_mean, 2, "$")} / ${fmtNum(cons.target_high, 2, "$")}`],
     [L("分析师覆盖 / 综合评级", "Analysts / Consensus Rating"), `${cons.analyst_count ?? "N/A"} ${L("位", "analysts")} · ${esc(mapLbl("REC_KEY", REC_KEY_ZH, cons.recommendation_key || "N/A"))} (${cons.recommendation_mean ?? "N/A"})`],

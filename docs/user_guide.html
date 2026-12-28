@@ -853,8 +853,8 @@
 
     <div class="grid-2">
       <div class="mini-card">
-        <h4>积木 1：先体检排雷，再谈价钱贵贱</h4>
-        <p>工作台把<strong>「质地评估与财务排雷」</strong>放在默认首屏。就像买二手房先查有没有漏水和抵押，再谈房价划不划算。总分永远明文展示算式：<code>五维加权原始分 − 排雷扣减项 = 最终质量分</code>。</p>
+        <h4>积木 1：先排雷，再统一看七锚</h4>
+        <p>工作台把<strong>白盒质地总分与排雷红旗</strong>始终放在顶部核心指标栏，底部默认先打开<strong>「1. 七锚拆解、敏感性与 SOTP」</strong>对应主图，<strong>「2. 质地评估与财务排雷」</strong>紧随其后。买前先查有没有漏水，再谈房价划不划算。总分永远明文展示算式：<code>五维加权原始分 − 排雷扣减项 = 最终质量分</code>。</p>
       </div>
       <div class="mini-card">
         <h4>积木 2：4 把历史尺 + 3 把市场尺</h4>
@@ -923,6 +923,7 @@
       • <strong>自由现金流（FCF）</strong>：主业赚回来的现金，扣掉买设备、建机房等资本开支（CapEx）后真正能落袋的钱。<br />
       • <strong>加权平均资本成本（WACC）</strong>：投资者愿意借钱或入股这家公司要求的<strong>最低年化回报率门槛</strong>（也可以理解成“把未来钱折算回今天时的打折力度”）。<br />
       • <strong>投入资本回报率（ROIC）</strong>：公司把钱投进生意里一年能赚回多少百分比。<strong><code>ROIC &gt; WACC</code></strong> 说明越扩张越帮股东赚钱。<br />
+      • <strong><code>Yield</code>（产率 / 收益率）</strong>：英文原意就是“一亩地收多少粮”——<strong><code>一年产出 ÷ 今天买价</code></strong>（如 <code>FCF Yield</code> 看一年<strong>赚了多少</strong>，<code>真实股东回报率</code> 看一年<strong>分给了多少</strong>）。<br />
       • <strong>分部加总估值（SOTP）</strong>：把多业务巨头（比如同时做电商、云计算和广告）拆开按各自行业倍数估价再相加，扣掉净债务后除以总股数。
     </div>
 
@@ -1046,7 +1047,7 @@
             <td>
               • <strong>总 CapEx</strong>：把当年买机器、建新数据中心、扩产花的钱全扣掉，扩产高峰期自由现金流会显得很薄。<br />
               • <strong>维持 CapEx</strong>：用 <code>min(总 CapEx, 折旧摊销)</code> 近似“只维持现有生意不扩产”所需的花费，估值会更接近稳态。<br />
-              • 顶部「真实股东回报」卡片副标题会同步切换标签与数值（<code>真实 / 标准 / 维持 FCF Yield (扣SBC)</code>），Tab 2 明细表继续并列展示全部口径。
+              • 顶部「真实股东回报」卡片副标题会同步切换标签与数值（<code>真实 / 标准 / 维持 FCF Yield (扣SBC)</code>），Tab 1 明细表继续并列展示全部口径。
             </td>
             <td>
               常规稳健公司保持<strong>总 CapEx</strong>；遇到微软、亚马逊这类正在猛砸 AI 基建的公司，切到<strong>维持 CapEx</strong>对照看，判断当前现金流少究竟是“生意变差”还是“正在砸钱扩产”。
@@ -1096,7 +1097,7 @@
 
     <div class="callout good">
       <strong>一个极易忽略但非常实用的好习惯：</strong><br />
-      每次查完股票，先扫一眼顶栏下方的<strong>「身份与缓存状态条」</strong>，确认两个日期：① <strong>报告期末日</strong>（这份财报统计到哪天？比如外企年报可能停留在上一个财年）② <strong>现价日期</strong>（是不是今天的价格？）。确认日期对得上，后面的判断才有意义。
+      每次查完股票，先扫一眼顶栏下方的<strong>「身份与缓存状态条」</strong>和首屏<strong>「当前股价」KPI 卡片</strong>：状态条确认<strong>报告期末日</strong>与数据命中情况；<strong>「当前股价」副标题已直接显示 <code>TTM P/E · Fwd P/E</code></strong>（点击「⚡ 仅刷现价」会在本地零成本同步重算这两个市盈率）。
     </div>
 
     <h3>③ 深入一点：<code>WACC</code> 和「锚7目标回报(%)」到底怎么区分、怎么填？</h3>
@@ -1158,6 +1159,46 @@
         </tbody>
       </table>
     </div>
+
+    <details class="faq" style="margin-top:12px;">
+      <summary>展开对比：锚 3（零增长 EPV）和锚 7（目标现金回报）都不谈高增长，核心差别是什么？</summary>
+      <div class="faq-body">
+        <div class="table-wrap" style="margin-top:0;">
+          <table>
+            <thead>
+              <tr><th>对比项</th><th>锚 3 · 零增长盈利底线（EPV/TBV）</th><th>锚 7 · 资本效率与股东回报锚</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>分子</strong></td><td>税后营业利润 <code>NOPAT</code>（利润表口径，不受短期扩产压制）</td><td>近 12 个月 <strong>扣 SBC 真实 <code>FCF</code></strong>（现金落袋口径）</td></tr>
+              <tr><td><strong>分母</strong></td><td><code>WACC</code>（如 <code>10%–12%</code>）→ <strong>彻底 <code>0%</code> 增长</strong></td><td><code>Rf + 2%</code>（≈ <code>WACC − g</code>）→ <strong>暗含成熟公司微弱自然增长</strong></td></tr>
+              <tr><td><strong>扣净债务？</strong></td><td><strong>扣！</strong>（另辅以 <code>TBVPS / NCAV</code> 正值资产底线）</td><td>不单独扣（直接股东口径每股现金流 ÷ 回报率）</td></tr>
+              <tr><td><strong><code>AVGO</code> 实例</strong></td><td>默认 <code>WACC 11.92%</code> → <code>$64.29</code>（<code>10%</code> 时 <code>$77.79</code>）</td><td><code>$7.57 ÷ 7.04% ≈ $107.68</code>（现价含近八成成长溢价）</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="margin:0;"><strong>一句话记牢：</strong>锚 3 是更严的“彻底零增长硬底线”；锚 7 是“成熟稳态现金回本价”（且可自调目标回报率）。</p>
+      </div>
+    </details>
+
+    <details class="faq">
+      <summary>展开对比：ROE / ROA / ROIC 三兄弟有什么区别？为什么苹果 ROIC 高达 97%？</summary>
+      <div class="faq-body">
+        <div class="table-wrap" style="margin-top:0;">
+          <table>
+            <thead>
+              <tr><th>指标</th><th>核心公式</th><th>分母放了什么</th><th>最适合看哪类公司</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong><code>ROE</code></strong></td><td><code>净利润 ÷ 股东权益</code></td><td>只算股东自己的钱（杠杆易放大）</td><td>银行 / 保险</td></tr>
+              <tr><td><strong><code>ROA</code></strong></td><td><code>净利润 ÷ 总资产</code></td><td>所有资产（不受回购缩权益干扰）</td><td>银行风控 / Piotroski</td></tr>
+              <tr><td><strong><code>ROIC</code></strong></td><td><code>NOPAT ÷ 投入资本</code></td><td>股东 + 有息债务 − 闲置现金</td><td><strong>实体公司主业能力</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="margin:0 0 6px;"><strong>为什么苹果（<code>AAPL</code>）<code>ROIC ≈ 97.2%</code>（<code>2026-09-26</code> TTM）？</strong>分子极大（税后营业利润约 <code>$1,312 亿</code>），同时分母被压到极薄（股东权益 <code>$1,121 亿</code> + 债务 <code>$781 亿</code> − 现金及短投 <code>$567 亿</code> = <code>$1,335 亿</code>）——靠的是轻资产代工、强势占款和<strong>常年巨额回购</strong>。</p>
+        <p style="margin:0;"><strong>顺手秒懂：为什么回购会压小「股东权益」？</strong>回购现金流出（左边资产少 <code>$100</code>），为了保持 <code>资产 = 负债 + 股东权益</code> 配平，右边记一笔负数「库存股」抵减股东权益——这<strong>不是亏钱</strong>，而是把多余现金退给退出的股东。</p>
+      </div>
+    </details>
   </section>
 
   <!-- Chapter 4 -->
@@ -1179,7 +1220,7 @@
       <div class="step-card">
         <span class="step-num">第 3 步</span>
         <h4>把“分歧原因”问清楚</h4>
-        <p>如果 <strong>锚 6（分析师）远高于锚 2（DCF）</strong>，说明市场在买“未来高增长/扩产后回本”，而不是“当下现金流”。图底部的浅灰虚框<strong>「52 周交易区间」</strong>仅作股价位置参考，不计入七锚中枢；此时去看右侧<strong>适用场景诊断</strong>，再决定是调参数还是补 SOTP。</p>
+        <p>实际网页的主图已将<strong>锚 1–7 统一全宽绘制</strong>，并在 Y 轴下方直接标出 <code>[主参考 / 辅助 / 谨慎]</code> 与核心读数（点击 Y 轴标签或条带即可溯源）。如果 <strong>锚 6 远高于锚 2（DCF）</strong>，说明市场在买未来成长；底部的浅灰虚框<strong>「52 周交易区间」</strong>仅作股价位置参考，不计入七锚中枢。</p>
       </div>
     </div>
 
@@ -1240,7 +1281,8 @@
     <div class="card">
       <p style="margin-bottom:10px;">
         上面 <code>AAPL</code>、<code>NVDA</code>、<code>MSFT</code> 三家都被标成了红色的 <code>EXTREME_EXPECTATIONS_DIVERGENCE</code>（预期与多锚极度分歧）。
-        但<strong>不要把它直接当成“看空/必跌信号”</strong>——它实际混杂了 3 种完全不同的触发原因（按源码优先级，先排除「低于零增长底线」）：
+        这里的<strong>「预期」= 锚 1（当前市场价反推的隐含增速）</strong>，<strong>「多锚」= 锚 2 / 锚 3 / 锚 4 这三把核心尺</strong>。
+        <strong>悬停右上角红灯徽章即可查看具体触发原因</strong>——它实际混杂了 3 种不同条件（按源码优先级，先排除「低于零增长底线」）：
         ① <strong>预期差 ≥ 12 个百分点</strong>（股价隐含的未来 5 年自由现金流增速比过去 3 年历史增速高出 12 pp 以上）；
         ② <strong>三锚离散度 <code>CV ≥ 0.65</code></strong>（变异系数，衡量前瞻现金流折现、零增长底线、历史中枢三把尺子彼此打架的程度）；
         ③ <strong>求解触边界（<code>−30%</code> / <code>+60%</code>）</strong>（反向折现算出来的隐含增速顶到搜索上下限，常见于周期低谷或现金流暂时塌陷）。
@@ -1304,8 +1346,28 @@
       <div class="callout warn" style="margin:12px 0 0;">
         <strong>实操怎么用？先悬停看「为什么触发」再下判断：</strong><br />
         • <strong>真正要警惕的是「仅预期差 ≥ 12 pp」</strong>：整体中位数跑输 SPY（<code>−1.79%</code>）和 QQQ（<code>−5.09%</code>）；在<strong>软件云板块</strong>（胜率仅 <code>33.3%</code>、中位 <code>−11.69%</code>）、<strong>2021 加息杀估值前夜</strong>（胜率仅 <code>13.3%</code>）以及 <strong>2024 高位震荡期</strong>（胜率 <code>40.4%</code>）确实起到了有效的风险提示作用。<br />
-        • <strong>半导体 / 强周期龙头别被「<code>CV ≥ 0.65</code> 或触边界」吓跑</strong>：总均值之所以被大幅拉高（<code>+15.34%</code>），主要是 <code>MU</code>、<code>NVDA</code>、<code>AMD</code> 等在自由现金流低谷期或爆发前夜被误判成“预期极端过高”，反转后大幅跑赢大盘。<br />
+        • <strong>半导体 / 强周期龙头别被「<code>CV ≥ 0.65</code> 或触边界」吓跑</strong>：总均值之所以被大幅拉高（<code>+15.34%</code>），主要是 <code>MU</code>、<code>NVDA</code>、<code>AMD</code> 等在自由现金流低谷期或爆发前夜被误判成“预期极端过高”（属于估值误报红灯，并非一定是看跌），反转后大幅跑赢大盘。<br />
         <small style="color:var(--muted);">注：基于 SEC EDGAR 官方 XBRL 财报与 Yahoo 复权行情的零前视偏差回测（每次财报披露次日入场、持有 252 个交易日）；样本存在当前成分股幸存者偏差，不含银行/保险/REITs，且剔除了部分缺少常规营业利润或资本开支标签的标的（如 <code>LLY</code>、<code>NKE</code>）。仅供解读参考，不构成投资建议。</small>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:12px;">
+      <div class="mini-card">
+        <h4>左边徽章：7 档估值状态谱系（回答“贵不贵”）</h4>
+        <p style="line-height:1.65;">
+          🟢 低于零增长底线 → 隐含预期偏保守 → 处于合理估值区间<br />
+          🟡 <strong>已计入成长溢价</strong>（<code>GROWTH_PREMIUM_PRICED_IN</code>：现价已明显高于锚 2/3，但未达极度分歧，如 <code>AVGO</code> / <code>FTNT</code> / <code>TSM</code>；金融股叫「已计入高 ROE 溢价」）<br />
+          🔴 预期与多锚极度分歧 &nbsp;|&nbsp; 🟡 锚点数据不完整
+        </p>
+      </div>
+      <div class="mini-card">
+        <h4>右边徽章：适用性 3 档 &amp; 标签来源（回答“尺子够不够用”）</h4>
+        <p style="line-height:1.65;">
+          🟢 <strong>高度适用</strong>：常规 4+3 锚可形成闭环（如 <code>AAPL</code>）。<br />
+          🟡 <strong>需补充/分歧</strong>：满足「多业务巨头未录 SOTP」<strong>或</strong>「强周期 / 泡沫预警 / <code>CV ≥ 0.65</code>」之一（看下方加粗标题即可区分是哪一种）。<br />
+          🔴 <strong>结构性盲区</strong>：未盈利/医药管线/上游资源/困境股。<br />
+          <span style="color:var(--muted);">画像来源：SEC <code>SIC</code> 与盈利稳定性（自动）+ 本地预设业务结构标签（多业务/强周期浪潮）。</span>
+        </p>
       </div>
     </div>
 
@@ -1324,7 +1386,42 @@
 
     <div class="tab-guide">
       <div class="tab-guide-head">
-        <h3>Tab 1 · 质地评估与财务排雷（默认首屏）</h3>
+        <h3>Tab 1 · 七锚拆解、敏感性与 SOTP（默认首屏）</h3>
+        <span class="pill info">决定“安全边际有多厚”</span>
+      </div>
+      <div class="trio-grid">
+        <div class="trio-box">
+          <strong class="trio-label">① 解决什么疑问</strong>
+          如果未来利率变高、增速变慢，内在价值会跌多少？多业务巨头拆开来算到底值多少钱？同行选得对不对？
+        </div>
+        <div class="trio-box look">
+          <strong class="trio-label">② 重点盯哪 4 处</strong>
+          1) <strong>双 5×5 敏感性热力图</strong>（WACC × 永续增速 / 退出倍数）及<strong>SBC 估值折价</strong>（银行/券商股在锚 2 中还会额外对照<strong>合理市净率 vs 实际市净率</strong>）；<br />
+          2) <strong>锚 5 同行列表 + 估值-增速回归散点图</strong>（虚线以下代表相对增速更便宜；增速带 <code>*</code> 表示前瞻 <code>+1Y</code> 一致预期）；<br />
+          3) <strong>锚 6 一致预期（含 <code>滚动 TTM EPS / TTM P/E</code> 与 <code>前瞻 Forward EPS / Forward P/E</code>）+ 预期修正与仓位情绪卡片</strong>（30D/90D EPS 修正、近 4 月评级、空头占比与 6 月内部人净变动，免费直连无需额外密钥）；<br />
+          4) <strong>股本口径校验提示</strong>（若顶部提示全类别股本 <code>impliedSharesOutstanding</code> 与 SEC 稀释股数相差超 5%，优先核查 <code>GOOGL</code>/<code>META</code> 类多类别股或 ADR 比例）。
+        </div>
+        <div class="trio-box act">
+          <strong class="trio-label">③ 看完怎么下判断</strong>
+          • 同行不贴切 → 直接在输入框改成更准的 3–5 家点「保存同行并重算」；<br />
+          • 预期上修 + 位于散点回归线下方 → 关注是否相对低估；若 EPS 连续下修且空头激增，先保持谨慎；<br />
+          • 多业务巨头 → 点「+ 新增分部」录入 SOTP，保存后自动叠加到足球场图。
+        </div>
+      </div>
+      <details class="faq" style="margin-top:12px;margin-bottom:0;">
+        <summary>展开进阶读法：锚 1 历史口径 · 锚 5 回归散点图 · 锚 6 修正表 · 锚 7 负现金流</summary>
+        <div class="faq-body">
+          <p style="margin-bottom:6px;"><strong>• 锚 1「vs 历史 xx%」口径：</strong>指<strong>近 3 年</strong>历史复合年均增速（<code>historical_3y_cagr</code>）。拿未来 5 年隐含增速比过去 3 年时，强周期股（如 <code>MU</code> 3Y <code>104.6%</code> vs 5Y <code>36.9%</code>）务必结合 5 年增速一起看。</p>
+          <p style="margin-bottom:6px;"><strong>• 锚 5「同行可比」5 步算法 &amp; OLS 散点图：</strong>按行业选 <code>Forward P/E + EV/EBITDA</code>（金融 <code>P/B</code>、未盈利 <code>EV/Sales</code>），剔除极端值取 <code>P25/中位/P75</code> 反推本标的股价再取中位数。散点图横轴是增速%、纵轴是 <code>Fwd P/E</code>，<strong>往右下角更好、虚线下方代表相对增速更便宜</strong>；需检查 <code>R²</code>（样本少或混入周期低倍数点时易被拽歪）以及 <code>+1Y</code> 与 <code>TTM</code> 增速口径是否一致（如 <code>MU</code> TTM <code>+366.3%</code> vs <code>+1Y</code> 预期仅 <code>+13.38%</code>）。</p>
+          <p style="margin-bottom:6px;"><strong>• 锚 6 核心关系：</strong><code>一致目标价 ≈ Forward EPS × 分析师隐含目标 P/E</code>；<code>Forward P/E &lt; TTM P/E</code> 说明预期盈利增长（但要警惕“去年低基数”和“周期顶峰乐观外推”）。<strong>次财年 EPS 修正（<code>30D / 90D</code>）</strong>对比过去 1 个月与 1 季度的预期变化：双正=持续变强、30D正/90D负=初见回暖、30D负/90D正=刚降温、双负=持续转弱。</p>
+          <p style="margin:0;"><strong>• 锚 7 为什么有时显示「不适用」？（<code>GOOGL</code> 真实例）：</strong>当公司猛砸 AI 资本开支导致 <strong>扣 SBC 真实 <code>FCF ≤ 0</code></strong>（如谷歌 <code>2026-09-30</code> TTM 标准 FCF <code>+$197.5 亿</code> − SBC <code>$305.2 亿</code> = <code>−$107.8 亿</code>），无法用负数做除法定价。此时别慌，去核对 <strong>维持 CapEx FCF Yield</strong>（谷歌仍有 <code>+3.34%</code>）和 <code>ROIC − WACC</code>：<code>ROIC</code> 高且扩产时股东回报微负可接受；<code>ROIC</code> 低还狂稀释才是“抽水机”。</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="tab-guide">
+      <div class="tab-guide-head">
+        <h3>Tab 2 · 质地评估与财务排雷</h3>
         <span class="pill ok">决定“值不值得研究”</span>
       </div>
       <div class="trio-grid">
@@ -1344,32 +1441,13 @@
           • 像 NVDA 那样高成长导致 M-Score 降级扣分 → 留着观察，但后续重点核查应收回款。
         </div>
       </div>
-    </div>
-
-    <div class="tab-guide">
-      <div class="tab-guide-head">
-        <h3>Tab 2 · 七锚拆解、敏感性与 SOTP</h3>
-        <span class="pill info">决定“安全边际有多厚”</span>
-      </div>
-      <div class="trio-grid">
-        <div class="trio-box">
-          <strong class="trio-label">① 解决什么疑问</strong>
-          如果未来利率变高、增速变慢，内在价值会跌多少？多业务巨头拆开来算到底值多少钱？同行选得对不对？
+      <details class="faq" style="margin-top:12px;margin-bottom:0;">
+        <summary>展开排雷避坑：应计比率的「高 ROA 放大效应」与同源信号重复扣分</summary>
+        <div class="faq-body">
+          <p style="margin-bottom:6px;"><strong>• 会计应计比率 = <code>(净利润 − CFO) ÷ 平均总资产 = ROA − 现金版 ROA</code>：</strong>超过 <code>10%</code> 会亮警示（<code>−4 分</code>）。但高毛利、轻资产、高 <code>ROA</code> 公司会把这个百分比明显放大，因此<strong>一定要配合 <code>CFO/净利润</code> 或 <code>FCF/净利润</code> 一起看</strong>——转化率仍高多为回款节奏差，双双走弱才真要警惕。</p>
+          <p style="margin:0;"><strong>• 同源信号可能叠加扣分（白盒的好处是人能识破）：</strong>以 <code>NVDA</code>（<code>95.07 → −6 −4 −10 → 75.07</code>）为例，应收背离、应计比率和 Beneish M-Score（其中 <code>SGI = 1.65</code> 营收大涨 +65%，而 <code>DSRI = 1.01</code> 回款天数未恶化，长期 3Y FCF 转化率 <code>84.9%</code>，故从硬封顶降级为 <code>−10 分</code>）本质都指向“爆发太快、近期回款滞后”。读分时别把它和“负债危机 + 财报重述”的 75 分混为一谈。</p>
         </div>
-        <div class="trio-box look">
-          <strong class="trio-label">② 重点盯哪 4 处</strong>
-          1) <strong>双 5×5 敏感性热力图</strong>（WACC × 永续增速 / 退出倍数）及<strong>SBC 估值折价</strong>（银行/券商股在锚 2 中还会额外对照<strong>合理市净率 vs 实际市净率</strong>）；<br />
-          2) <strong>锚 5 同行列表 + 估值-增速回归散点图</strong>（虚线以下代表相对增速更便宜；增速带 <code>*</code> 表示真正的前瞻 <code>+1Y</code> 一致预期）；<br />
-          3) <strong>锚 6 预期修正与仓位情绪卡片</strong>（近 30/90 天 EPS 修正、上下修分析师家数、近 4 月评级堆叠图、空头占比与近 6 月内部人净变动，零新增 Key 自动拉取）；<br />
-          4) <strong>股本口径校验提示</strong>（若顶部提示全类别股本 <code>impliedSharesOutstanding</code> 与 SEC 稀释股数相差超 5%，优先核查 <code>GOOGL</code>/<code>META</code> 类多类别股或 ADR 比例）。
-        </div>
-        <div class="trio-box act">
-          <strong class="trio-label">③ 看完怎么下判断</strong>
-          • 同行不贴切 → 直接在输入框改成更准的 3–5 家点「保存同行并重算」；<br />
-          • 预期上修 + 位于散点回归线下方 → 关注是否被相对低估；反之若EPS连续下修且空头激增，先保持谨慎；<br />
-          • 多业务巨头 → 点「+ 新增分部」录入 SOTP，保存后自动叠加到足球场图。
-        </div>
-      </div>
+      </details>
     </div>
 
     <div class="tab-guide">
@@ -1409,12 +1487,12 @@
         <div class="trio-box look">
           <strong class="trio-label">② 重点盯哪 3 处</strong>
           1) 近 4 季 <strong>实际 vs 一致预期 Beat/Miss 表</strong>；<br />
-          2) <strong>指引变化</strong>与管理层原话摘录（可先粘贴电话会逐字稿）；<br />
-          3) <strong>跨两季并排对比</strong>里的“增量改善”与“退步/新风险”。
+          2) <strong>指引变化</strong>与管理层原话摘录（逐字稿可选，免费去 Motley Fool / 公司官网 IR / 美股券商 App 获取）；<br />
+          3) <strong>跨两季并排对比</strong>里的“增量改善”“退步/新风险”与管理层语气转向。
         </div>
         <div class="trio-box act">
           <strong class="trio-label">③ 看完怎么下判断</strong>
-          先点「📥 拉取最新官方 8-K」，再用「📋 生成防幻觉财报 Prompt」复制给外部 AI，把结果粘回右侧保存成卡片（若界面上方显示本机 LLM 已就绪，也可直接点「✨ 本机 LLM 一键生成」）。
+          存档卡片含<strong>定性总评、KPI 记分卡、指引变化、原话摘录、较上季增量对比</strong> 5 大模块。先点「📥 拉取最新官方 8-K」，再用 Prompt 回填或「✨ 本机 LLM 一键生成」；攒够 2 季后并排对比验证管理层承诺是否兑现，并联动 Tab 6 复盘持有逻辑。
         </div>
       </div>
     </div>
@@ -1461,7 +1539,7 @@
         </div>
         <div class="trio-box act">
           <strong class="trio-label">③ 看完怎么下判断</strong>
-          勾选要打包的数据块（也可补充最想问的问题）→ 点「复制」或「下载 .md」发给外部 AI → 把 AI 的高质量分析粘回右侧<strong>「保存到标的档案」</strong>，下次复盘能对照当时判断有没有兑现。
+          勾选要打包的数据块（也可补充最想问的问题）→ 点「复制」或「下载 .md」发给外部 AI，把分析结果粘回右侧<strong>「保存到标的档案」</strong>（若顶栏提示本机 LLM 已就绪，也可直接点<strong>「✨ 本机 LLM 一键生成」</strong>自动生成并归档）。
         </div>
       </div>
     </div>
@@ -1486,7 +1564,7 @@
           <tr>
             <td><strong>多业务 / AI 扩产巨头</strong><br />（<code>MSFT</code>、<code>AMZN</code>）</td>
             <td>锚 2 扣 SBC DCF 远低于历史分位和前瞻目标价，诊断提示补 SOTP</td>
-            <td>对比切到<strong>维持 CapEx</strong> 看稳态现金流，并在 Tab 2 补录 <strong>SOTP 分部估值</strong></td>
+            <td>对比切到<strong>维持 CapEx</strong> 看稳态现金流，并在 Tab 1 补录 <strong>SOTP 分部估值</strong></td>
             <td>先分清“现金流变少”是业务恶化还是主动砸钱建机房。</td>
           </tr>
           <tr>
@@ -1519,7 +1597,7 @@
     <div class="callout quick" style="margin-top:14px;">
       <strong>看到「缺失/待补锚：周期拐点前瞻盈利验证（请提高锚 6 Forward 权重）」怎么实操？</strong><br />
       <em>提示：网页上没有“权重滑块”——这句话是指<strong>你做判断时的关注权重</strong>，而不是要改某个按钮。</em><br />
-      1) <strong>Tab 2 → 锚 6 前瞻一致预期与情绪修正卡片</strong>：看未来 <code>+1Y</code> 预期增速，以及近 <strong>30 天 / 90 天 EPS 是上修还是下修</strong>（连续下修需警惕周期拐点）。<br />
+      1) <strong>Tab 1 → 锚 6 前瞻一致预期与情绪修正卡片</strong>：看未来 <code>+1Y</code> 预期增速，以及近 <strong>30 天 / 90 天 EPS 是上修还是下修</strong>（连续下修需警惕周期拐点）。<br />
       2) <strong>Tab 5 → 上下游与竞品生态雷达</strong>：盯大客户（如云巨头）有没有上调或削减资本开支，以及台链月度营收同比/环比有没有放缓。<br />
       3) <strong>Tab 4 → 财报对比卡片</strong>：重点看管理层对<strong>下一季度营收和毛利率的指引</strong>是否转弱。
     </div>
@@ -1637,7 +1715,7 @@ const CASES = {
     playbook: [
       "<strong>先剔除失真条子</strong>：图里锚 4（<code>$427.59</code>）长得吓人，但它标了 <code>[谨慎]</code>——因为高景气年份利润暴增后，拿过去 5 年的高估值倍数乘今天大基数利润会严重高估，<strong>别被它骗去盲目抄底</strong>。",
       "<strong>再看真正的分歧</strong>：剩下的主力锚打成两派——保守派（锚 2 DCF <code>$83.42</code>、锚 7 <code>$82.98</code>）认为当前利润不可持续维持高增长；前瞻派（锚 6 目标价 <code>$230.00</code>、同行 <code>$306.45</code>）押注 AI 需求延续。",
-      "<strong>最后怎么验证</strong>：<strong>不要只看图下结论！</strong>先看 Tab 1 被扣分的「应收账款回款」和 M-Score 是否恶化，再去 Tab 5 生态雷达盯紧微软/谷歌/Meta 这些大客户的资本开支和台积电月营收——下游只要不砍单，前瞻预期才立得住。"
+      "<strong>最后怎么验证</strong>：<strong>不要只看图下结论！</strong>先看 Tab 2 被扣分的「应收账款回款」和 M-Score 是否恶化，再去 Tab 5 生态雷达盯紧微软/谷歌/Meta 这些大客户的资本开支和台积电月营收——下游只要不砍单，前瞻预期才立得住。"
     ],
     bands: [
       { num: "锚 1", name: "市场隐含预期 (Reverse)", low: 141.83, mid: 141.83, high: 141.83, vs: 0.0, app: "caution", metric: "隐含 5Y FCF CAGR 25.0% vs 历史 334.7%" },
@@ -1668,11 +1746,11 @@ const CASES = {
       { label: "存货增速显著快于营收", value: -6, note: "硬件/数据中心备货增速偏快" }
     ],
     capEff: { roic: 26.04, wacc: 10.14, spread: 15.90, fcfY: 1.36, div: 0.78, bb: 0.60, sbc: 0.36, net: 1.02 },
-    missing: ["SOTP 分部加总锚（已在 Tab 2 提供手工录入入口）"],
+    missing: ["SOTP 分部加总锚（已在 Tab 1 提供手工录入入口）"],
     playbook: [
       "<strong>先解释“怪现象”</strong>：明明是 A 级龙头（82.25 分），锚 2 DCF 却只有 <code>$82.49</code>，和锚 4 历史分位（<code>$567.54</code>）及锚 6（<code>$630.00</code>）差了 7 倍——红线 <code>$466.63</code> 正好卡在两派正中间！",
       "<strong>立刻换参数验证</strong>：微软正处于 AI 数据中心砸钱高峰，总 CapEx 飙升暂时压瘪了自由现金流。此时应立刻把顶栏「<strong>CapEx 口径</strong>」切到 <strong>维持 CapEx</strong> 重算一遍，看“不扩产稳态现金流”到底支撑什么股价。",
-      "<strong>再补齐盲区</strong>：右侧适用诊断已经提醒它是「多业务复合巨头」——去 Tab 2 把 Azure 云、Office、Windows/游戏拆开录入 <strong>SOTP</strong>，然后去 Tab 4 盯每季财报里管理层对“AI 资本开支何时开始兑现利润”的原话。"
+      "<strong>再补齐盲区</strong>：右侧适用诊断已经提醒它是「多业务复合巨头」——去 Tab 1 把 Azure 云、Office、Windows/游戏拆开录入 <strong>SOTP</strong>，然后去 Tab 4 盯每季财报里管理层对“AI 资本开支何时开始兑现利润”的原话。"
     ],
     bands: [
       { num: "锚 1", name: "市场隐含预期 (Reverse)", low: 466.63, mid: 466.63, high: 466.63, vs: 0.0, app: "primary", metric: "隐含 5Y FCF CAGR 35.1% vs 历史 3.1%" },
@@ -2067,7 +2145,7 @@ const FAQS = [
   ["为什么改「锚7目标回报(%)」秒出结果，而改「全局 WACC(%)」第一次要等一会儿？", "因为「锚7目标回报(%)」只改变最后一步「每股真实自由现金流 ÷ 目标回报率」的本地除法；而「全局 WACC(%)」会从头改变锚 1 反向求解、锚 2 现金流折现和锚 3 盈利能力价值，所以首次输入新数值时需要重算一遍估值模型。"],
   ["如果我不知道「全局 WACC(%)」该填多少，怎么办？", "<strong>直接留空（显示“自动”）就是最佳选择。</strong>只有当你想做“苛刻压力测试”（比如统一按 <code>10%</code> 或 <code>12%</code> 折现看看值多少钱），或者想把两家不同公司拉到同一把尺子上比较时，才需要手动填。"],
   ["为什么「锚 2 扣 SBC DCF」常常比现价低很多？是软件算错了吗？", "通常不是算错，而是三个现实原因叠加：① 默认保守模型扣减了 SBC 并且不给难以量化的远期期权加价；② 处在扩产高峰期的巨头总 CapEx 很高，短期自由现金流被压薄；③ 市场对龙头股计入了更高成长溢价。建议配合<strong>「维持 CapEx」口径、锚 4 历史分位和 SOTP</strong>一起看。"],
-  ["为什么有的股票锚 5（横向同行可比）显示缺失或不够贴切？", "如果显示缺失，可点顶栏<strong>「📊 刷同行/预期」</strong>补拉；如果觉得默认同行不太像（比如商业模式变了），可以在 Tab 2 的同行输入框里直接填 3–5 家更贴切的股票代码（逗号分隔），点<strong>「保存同行并重算」</strong>立刻刷新。"],
+  ["为什么有的股票锚 5（横向同行可比）显示缺失或不够贴切？", "如果显示缺失，可点顶栏<strong>「📊 刷同行/预期」</strong>补拉；如果觉得默认同行不太像（比如商业模式变了），可以在 Tab 1 的同行输入框里直接填 3–5 家更贴切的股票代码（逗号分隔），点<strong>「保存同行并重算」</strong>立刻刷新。"],
   ["为什么强周期股（半导体、存储、能源等）不能靠锚 4 历史分位判断便宜？", "强周期股常见「<strong>低谷市盈率极高、顶峰市盈率极低</strong>」的反直觉陷阱。高景气时盈利突然放大，拿过去 5 年估值倍数一乘就会得出离谱高价。看到右侧诊断提示强周期时，应把权重交给<strong>锚 6 前瞻预期</strong>和 Tab 5 的上下游需求信号。"],
   ["为什么英伟达（NVDA）这类龙头，Beneish M-Score 也会亮警示灯？", "M-Score 公式里含「营收增速」项，超高速扩张或大并购公司很容易被动越过 <code>−1.78</code> 阈值。工作台不会黑盒一刀切封顶，而是结合 3 年现金流转化率明文展示是否降级扣分（如 NVDA 降级为 <code>−10 分</code>），提醒你人工核查回款。"],
   ["为什么银行、保险或 REITs 没有显示五维质地总分？", "传统工业/科技股的存货、自由现金流与 ROIC 逻辑不适用于金融和收租地产。工作台会自动识别行业，把银行/保险切到<strong>剩余收益模型（RI）</strong>、把 REITs 切到<strong>营运资金（FFO）折现</strong>，避免拿错尺子硬打分。"],
@@ -2097,7 +2175,17 @@ const GLOSSARY = [
   ["EPV", "锚 3", "盈利能力价值：假设未来完全零增长时，仅靠现有盈利能力兜底值多少钱。"],
   ["ROIC − WACC", "锚 7", "投入资本回报率减去资本成本。价差为正，说明公司新增投资在帮股东创造超额价值。"],
   ["52 周交易区间", "足球场图参考条", "图底部的浅灰虚框条，展示当前股价在过去一年高低点里的位置；仅作市场价格参考，不计入七锚中枢。"],
-  ["SOTP", "补充模型", "分部加总估值：在 Tab 2 手工拆分多业务巨头各分部倍数加总，扣除净债务后叠加到足球场图。"],
+  ["SOTP", "补充模型", "分部加总估值：在 Tab 1 手工拆分多业务巨头各分部倍数加总，扣除净债务后叠加到足球场图。"],
+  ["Yield（产率/收益率）", "估值概念", "万能公式 = 一年产出 ÷ 今天买价。FCF Yield 看一年赚了多少现金，真实股东回报率看一年实际分了/回购了多少。"],
+  ["TTM P/E / Fwd P/E", "估值指标", "滚动/前瞻市盈率，现价卡片副标题直接显示并随「⚡ 仅刷现价」本地重算；Fwd < TTM 表示预期利润增长。"],
+  ["次财年 EPS 修正 (30D/90D)", "锚 6", "分析师对下一个完整财年 EPS 一致预期在过去 30 天与 90 天的上修/下修幅度；双正偏强、双负偏弱。"],
+  ["零新增 Key", "界面提示", "指无需额外申请或配置付费密钥，直接复用内置免费 Yahoo Finance 数据自动拉取。"],
+  ["ROE / ROA / ROIC", "回报率", "ROE 看股东本金（易被杠杆放大）；ROA 看总资产（不受回购缩权益干扰）；ROIC 看实体主业投入资本。"],
+  ["会计应计比率", "排雷指标", "(净利润 − CFO) ÷ 平均总资产 = ROA − 现金版 ROA；>10% 扣 4 分，轻资产高 ROA 公司需配合现金转化率看。"],
+  ["DSRI / SGI", "排雷指标", "Beneish M-Score 子项：DSRI≈1.0 说明回款天数未恶化；SGI=1.65 表示营收暴增 65%，易在高成长股抬高 M-Score。"],
+  ["OLS 回归散点图", "锚 5", "Forward P/E vs 营收增速拟合图；往右下角越好，落在虚线下方代表相对增速比同行平均更便宜。"],
+  ["已计入成长溢价", "估值状态", "GROWTH_PREMIUM_PRICED_IN：现价明显高于锚 2/3，但未触发极度分歧红灯，买的是未来成长兑现。"],
+  ["需补充/分歧", "适用诊断", "needs_supplement：满足「多业务巨头未录 SOTP」或「强周期 / 泡沫预警 / CV≥0.65」，看下方加粗标题区分。"],
   ["Piotroski F-Score", "排雷指标", "9 项健康信号灯（盈利、杠杆、流动性与经营效率），越高说明基本面边际改善越多。"],
   ["Beneish M-Score", "排雷指标", "盈余操纵预警指标，大于 −1.78 需重点核查；高成长与大并购公司易偏高，需结合现金流复核。"],
   ["Altman Z''-Score", "排雷指标", "账面净资产口径破产风险区间（安全区 / 灰色区 / 困境区）。"],
